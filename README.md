@@ -1,0 +1,72 @@
+# Sprite Action Studio · 精灵动作工坊
+
+用浏览器逐帧查看角色动作，用命令行搜索、打包精灵表，或把动作迁移到另一套骨架。工坊内置 8 套骨架，每套有 10 个基础动作。配合 [Sprite Action Library](https://github.com/hunmer/sprite-action-library) 可再加载 51 个扩展动作。
+
+## 启动预览
+
+准备 Git 和 Python 3.10 或更高版本。预览、搜索和列举动作只用 Python 标准库。
+
+```bash
+git clone https://github.com/hunmer/sprite-action-studio.git
+cd "sprite-action-studio"
+python3 "scripts/serve.py"
+```
+
+打开 [本地预览](http://127.0.0.1:8765/preview.html)，选择骨架和分类，点击单帧可暂停查看。想试试扩展动作，可直接打开 [GitHub 源](http://127.0.0.1:8765/preview.html#github)，选择 `64px_3h`，搜索「手枪」。
+
+服务只监听本机。端口被占用时可加 `--port 8766`，按终端打印的地址访问。按 Ctrl+C 停止服务。直接双击 `preview.html` 无法读取动作索引。
+
+## 搜索动作
+
+在工坊根目录另开终端执行。搜索可匹配动作 ID、中文标签、别名和分类，省略 `--skeleton` 会搜索所有骨架。
+
+```bash
+python3 "scripts/sprite_to_mannequin.py" skeletons
+python3 "scripts/sprite_to_mannequin.py" list --skeleton 64px_3h
+python3 "scripts/sprite_to_mannequin.py" search "idle"
+python3 "scripts/sprite_to_mannequin.py" search "手枪" --skeleton 64px_3h --source github
+```
+
+| 来源 | 基础动作 | 扩展动作 | 用途 |
+| --- | --- | --- | --- |
+| 本地（默认） | 工坊内置 | 读取本地动作库，未安装时仅显示基础动作 | 预览、搜索、打包、入库 |
+| GitHub | 工坊内置 | 读取公开仓库的索引和 PNG | 在线预览、搜索 |
+
+## 本地打包
+
+在工坊根目录执行以下命令。若已有同级动作库，跳过第一行。示例使用 macOS 或 Linux 的虚拟环境。
+
+```bash
+git clone https://github.com/hunmer/sprite-action-library.git "../sprite-action-library"
+python3 -m venv ".venv"
+source ".venv/bin/activate"
+python3 -m pip install Pillow numpy
+python3 "scripts/sprite_to_mannequin.py" pack \
+  --skeleton 64px_3h --actions stand_front,sword_slash \
+  --gif --out-dir "output/demo"
+```
+
+在 `output/demo/` 查看透明精灵表、红框引导图、JSON 布局、独立帧条和 GIF。仅使用基础动作时可以跳过克隆动作库，把 `--actions` 改为 `stand_front,walk_left`。
+
+要分享无需服务器的本地快照，运行 `python3 "scripts/build_preview_html.py"`，打开生成的 `preview_offline.html`。
+
+## 更换动作库
+
+默认读取同级的 `sprite-action-library`，网络源使用 [公共动作库的 main 分支](https://github.com/hunmer/sprite-action-library/tree/main)。需要覆盖时，在工坊根目录创建 `config.local.json`，只填写需要修改的字段。
+
+```json
+{
+  "library": "../sprite-action-library",
+  "repository": "https://github.com/hunmer/sprite-action-library",
+  "branch": "main"
+}
+```
+
+`library` 相对工坊根目录解析，也可使用绝对路径。`repository` 和 `branch` 省略或为空时使用默认值。自定义公开仓库需遵循[动作库目录与索引格式](https://github.com/hunmer/sprite-action-library#readme)。本地配置已被 Git 忽略。
+
+## 进阶工作流
+
+- [工坊使用指南](SKILL.md) · 生成动作、质量检查、入库、跨骨架迁移与拆表
+- [接入自定义骨架](references/custom-skeleton-guide.md) · 准备三视图、制作锚点与基础动作
+- [从立绘提取骨架](references/skeleton-extraction-guide.md) · 处理服装、头发与遮挡
+- [角色换装流程](sprite-outfit-layer-workflow/SKILL.md) · 参考图、分层与输出规范

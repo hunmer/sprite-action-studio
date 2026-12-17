@@ -21,7 +21,7 @@ python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --sour
 
 - 每套骨架内置正侧背待机、正侧背步行、侧跑、攻击、受击、倒地。默认骨架的侧待机为 `idle_breath`，别名 `idle_left`。
 - 本地扩展库默认在 `../sprite-action-library/`，包含 `catalog.json` 和 `<骨架ID>/<动作ID>/<原文件名>.png`。新增动作通过 `commit-action` 入库。预览刷新即生效。需要离线单文件时运行 `python3 "scripts/build_preview_html.py"` 导出 `preview_offline.html`。
-- 网络源使用相同布局的公开 GitHub 仓库，索引放在仓库根目录。在 `config.local.json` 填写 `repository`（如 `https://github.com/owner/repo`）和 `branch`（默认 `main`）。网页选择 GitHub 或搜索加 `--source github`。基础动作始终从本地读取，远程扩展只读。打包、入库使用本地库。
+- GitHub 源默认使用 [公共动作库](https://github.com/hunmer/sprite-action-library) 的 `main` 分支，无需配置。可在工坊根目录创建 `config.local.json`，例如 `{"repository":"https://github.com/owner/repo","branch":"dev"}`。地址和分支可单独覆盖，缺省或留空使用默认值。自定义公开仓库需沿用相同布局，根目录包含 `catalog.json`。网页选择 GitHub 或搜索加 `--source github`。基础动作始终从本地读取，远程扩展只读。打包、入库使用本地库。
 - 下文命令可从 Tactics 项目通过兼容链接执行，也可直接使用工坊绝对路径。
 
 ## 先选择生图方式

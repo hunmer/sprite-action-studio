@@ -7,6 +7,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 PRESETS = ROOT / "presets"
+DEFAULT_REPOSITORY = "https://github.com/hunmer/sprite-action-library"
 
 
 def config():
@@ -21,7 +22,7 @@ def library():
 def read_index(source="local"):
     if source == "github":
         cfg = config()
-        repo = cfg.get("repository", "").rstrip("/").removesuffix(".git")
+        repo = ((cfg.get("repository") or "").strip() or DEFAULT_REPOSITORY).rstrip("/").removesuffix(".git")
         match = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+)", repo)
         if not match:
             raise ValueError("请在 config.local.json 设置 repository 为 https://github.com/用户/仓库")
