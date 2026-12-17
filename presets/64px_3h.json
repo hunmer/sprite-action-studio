@@ -1,0 +1,202 @@
+{
+  "preset_id": "64px_3h",
+  "name": "64px_3h",
+  "label": "64px 3头身素体",
+  "default_src": "resources/source/64px_3h_ref.webp",
+  "bundled_cache": "resources/64px_3h",
+  "default_ref_action": "idle_breath",
+  "style_desc": "八方旅人3头身纤细区块化语义色块素体小人（小圆头天蓝色 #66B8FF、正/侧面亮黄色 #FFE680 脸部带简洁纯黑 #000000 像素眼睛位置、薄荷绿 #70D888 上躯干与双臂、粉红色 #FF77CC 手掌手腕、薰衣草紫 #C288FF 平角骨盆与分离修长双腿、钴蓝色 #3D62D6 双脚；正/侧面 1px 纯黑 #000000 描边，背面 1px 亮红 #E60000 描边且整颗后脑勺为天蓝严禁画脸；38px 站立身高，纯平填色、SFW 中性绝对不漏点）",
+  "grid": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "cols": 6,
+    "rows": 25
+  },
+  "groups": {
+    "core": [
+      "idle",
+      "attack",
+      "hurt",
+      "downed"
+    ],
+    "octopath72": [
+      "hurt",
+      "downed",
+      "attack_left",
+      "stand_front",
+      "stand_back",
+      "idle_breath",
+      "run_left",
+      "walk_down",
+      "walk_left",
+      "walk_up"
+    ],
+    "movement": [
+      "idle_breath",
+      "walk_down",
+      "walk_left",
+      "walk_up",
+      "run_left"
+    ],
+    "combat": [
+      "idle_breath",
+      "attack_left",
+      "hurt",
+      "downed"
+    ],
+    "editor15": [
+      "idle",
+      "attack",
+      "hurt",
+      "downed",
+      "idle_down",
+      "idle_left",
+      "idle_up",
+      "walk",
+      "walk_down",
+      "walk_left",
+      "walk_up",
+      "run_left"
+    ]
+  },
+  "actions": {
+    "hurt": {
+      "label": "受击",
+      "frames": [
+        0
+      ],
+      "fps": 8,
+      "strip": "hurt/hurt-90.png"
+    },
+    "downed": {
+      "label": "倒地/侧立抱胸",
+      "frames": [
+        4
+      ],
+      "fps": 8,
+      "strip": "downed/downed-90.png"
+    },
+    "attack_left": {
+      "label": "朝左徒手攻击连招",
+      "frames": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "fps": 12,
+      "strip": "attack/attack-90.png"
+    },
+    "stand_front": {
+      "label": "正面站立表情",
+      "frames": [
+        12,
+        13,
+        14
+      ],
+      "fps": 6,
+      "strip": "idle/idle-0.png"
+    },
+    "stand_back": {
+      "label": "背面站立待机",
+      "frame_count": 3,
+      "fps": 6,
+      "back": true,
+      "strip": "idle/idle-180.png"
+    },
+    "idle_breath": {
+      "label": "呼吸待机循环",
+      "frames": [
+        30,
+        31,
+        32,
+        33,
+        34,
+        35
+      ],
+      "fps": 8,
+      "strip": "idle/idle-45-breath.png"
+    },
+    "run_left": {
+      "label": "奔跑·侧面",
+      "frames": [
+        48,
+        49,
+        50,
+        51,
+        52,
+        53
+      ],
+      "fps": 10,
+      "strip": "run/run-90.png"
+    },
+    "walk_down": {
+      "label": "步行·正面(编辑器待机)",
+      "frames": [
+        60,
+        61,
+        62,
+        63,
+        64,
+        65
+      ],
+      "fps": 8,
+      "strip": "walk/walk-0.png"
+    },
+    "walk_left": {
+      "label": "步行·侧面",
+      "frames": [
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ],
+      "fps": 8,
+      "strip": "walk/walk-90.png"
+    },
+    "walk_up": {
+      "label": "步行·背面",
+      "frames": [
+        72,
+        73,
+        74,
+        75,
+        76,
+        77
+      ],
+      "fps": 8,
+      "back": true,
+      "strip": "walk/walk-180.png"
+    }
+  },
+  "aliases": {
+    "idle": "idle_breath",
+    "walk": "walk_down",
+    "idle_down": "stand_front",
+    "idle_left": "idle_breath",
+    "idle_up": "stand_back",
+    "idle-0": "stand_front",
+    "idle-45-breath": "idle_breath",
+    "idle-180": "stand_back",
+    "walk-0": "walk_down",
+    "walk-90": "walk_left",
+    "walk-180": "walk_up",
+    "run-90": "run_left",
+    "attack-90": "attack_left",
+    "hurt-90": "hurt",
+    "downed-90": "downed",
+    "attack": "attack_left"
+  },
+  "alias_labels": {
+    "idle": "待机",
+    "walk": "步行",
+    "idle_down": "待机·正面",
+    "idle_left": "待机·侧面",
+    "idle_up": "待机·背面",
+    "attack": "攻击"
+  }
+}

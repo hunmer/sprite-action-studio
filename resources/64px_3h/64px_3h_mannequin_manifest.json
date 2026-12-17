@@ -1,0 +1,644 @@
+{
+  "name": "64px_3h_mannequin",
+  "preset": "64px_3h",
+  "cell_size": [
+    64,
+    64
+  ],
+  "final_sheet": "64px_3h_mannequin_sheet.png",
+  "sheet_layout": {
+    "layout": "rows",
+    "cols": 16,
+    "rows": 36,
+    "size": [
+      1024,
+      2304
+    ]
+  },
+  "actions": {
+    "hurt": {
+      "label": "受击",
+      "fps": 8,
+      "frame_count": 1,
+      "strip_path": "strips/hurt.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 0,
+      "sheet_frames": [
+        0
+      ]
+    },
+    "guard": {
+      "label": "防御格挡",
+      "fps": 8,
+      "frame_count": 1,
+      "strip_path": "strips/guard.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 1,
+      "sheet_frames": [
+        16
+      ]
+    },
+    "ready": {
+      "label": "蓄力戒备",
+      "fps": 8,
+      "frame_count": 1,
+      "strip_path": "strips/ready.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 2,
+      "sheet_frames": [
+        32
+      ]
+    },
+    "crouch": {
+      "label": "低姿跪蹲",
+      "fps": 8,
+      "frame_count": 1,
+      "strip_path": "strips/crouch.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 3,
+      "sheet_frames": [
+        48
+      ]
+    },
+    "downed": {
+      "label": "倒地/侧立抱胸",
+      "fps": 8,
+      "frame_count": 1,
+      "strip_path": "strips/downed.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 4,
+      "sheet_frames": [
+        64
+      ]
+    },
+    "victory": {
+      "label": "欢呼胜利",
+      "fps": 8,
+      "frame_count": 1,
+      "strip_path": "strips/victory.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 5,
+      "sheet_frames": [
+        80
+      ]
+    },
+    "attack_left": {
+      "label": "朝左徒手攻击连招",
+      "fps": 12,
+      "frame_count": 6,
+      "strip_path": "strips/attack_left.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 6,
+      "sheet_frames": [
+        96,
+        97,
+        98,
+        99,
+        100,
+        101
+      ]
+    },
+    "stand_front": {
+      "label": "正面站立表情",
+      "fps": 6,
+      "frame_count": 3,
+      "strip_path": "strips/stand_front.png",
+      "strip_size": [
+        192,
+        64
+      ],
+      "sheet_row": 7,
+      "sheet_frames": [
+        112,
+        113,
+        114
+      ]
+    },
+    "stand_back": {
+      "label": "背面站立",
+      "fps": 6,
+      "frame_count": 1,
+      "strip_path": "strips/stand_back.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 8,
+      "sheet_frames": [
+        128
+      ]
+    },
+    "battle_jump": {
+      "label": "跳跃格斗起势",
+      "fps": 8,
+      "frame_count": 1,
+      "strip_path": "strips/battle_jump.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 9,
+      "sheet_frames": [
+        144
+      ]
+    },
+    "battle_dash": {
+      "label": "战斗奔跑冲刺",
+      "fps": 10,
+      "frame_count": 1,
+      "strip_path": "strips/battle_dash.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 10,
+      "sheet_frames": [
+        160
+      ]
+    },
+    "pose_left": {
+      "label": "朝左斜45度站姿",
+      "fps": 6,
+      "frame_count": 5,
+      "strip_path": "strips/pose_left.png",
+      "strip_size": [
+        320,
+        64
+      ],
+      "sheet_row": 11,
+      "sheet_frames": [
+        176,
+        177,
+        178,
+        179,
+        180
+      ]
+    },
+    "sit": {
+      "label": "端坐",
+      "fps": 6,
+      "frame_count": 1,
+      "strip_path": "strips/sit.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 12,
+      "sheet_frames": [
+        192
+      ]
+    },
+    "fall_sit": {
+      "label": "跌坐地上",
+      "fps": 8,
+      "frame_count": 1,
+      "strip_path": "strips/fall_sit.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 13,
+      "sheet_frames": [
+        208
+      ]
+    },
+    "shrug": {
+      "label": "耸肩疑惑",
+      "fps": 8,
+      "frame_count": 1,
+      "strip_path": "strips/shrug.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 14,
+      "sheet_frames": [
+        224
+      ]
+    },
+    "wave": {
+      "label": "挥手打招呼",
+      "fps": 8,
+      "frame_count": 1,
+      "strip_path": "strips/wave.png",
+      "strip_size": [
+        64,
+        64
+      ],
+      "sheet_row": 15,
+      "sheet_frames": [
+        240
+      ]
+    },
+    "idle_breath": {
+      "label": "呼吸待机循环",
+      "fps": 8,
+      "frame_count": 6,
+      "strip_path": "strips/idle_breath.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 16,
+      "sheet_frames": [
+        256,
+        257,
+        258,
+        259,
+        260,
+        261
+      ]
+    },
+    "gesture": {
+      "label": "思考与敬礼手势",
+      "fps": 6,
+      "frame_count": 3,
+      "strip_path": "strips/gesture.png",
+      "strip_size": [
+        192,
+        64
+      ],
+      "sheet_row": 17,
+      "sheet_frames": [
+        272,
+        273,
+        274
+      ]
+    },
+    "run_down": {
+      "label": "奔跑·正面",
+      "fps": 10,
+      "frame_count": 6,
+      "strip_path": "strips/run_down.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 18,
+      "sheet_frames": [
+        288,
+        289,
+        290,
+        291,
+        292,
+        293
+      ]
+    },
+    "run_left": {
+      "label": "奔跑·侧面",
+      "fps": 10,
+      "frame_count": 6,
+      "strip_path": "strips/run_left.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 19,
+      "sheet_frames": [
+        304,
+        305,
+        306,
+        307,
+        308,
+        309
+      ]
+    },
+    "run_up": {
+      "label": "奔跑·背面",
+      "fps": 10,
+      "frame_count": 6,
+      "strip_path": "strips/run_up.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 20,
+      "sheet_frames": [
+        320,
+        321,
+        322,
+        323,
+        324,
+        325
+      ]
+    },
+    "walk_down": {
+      "label": "步行·正面(编辑器待机)",
+      "fps": 8,
+      "frame_count": 6,
+      "strip_path": "strips/walk_down.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 21,
+      "sheet_frames": [
+        336,
+        337,
+        338,
+        339,
+        340,
+        341
+      ]
+    },
+    "walk_left": {
+      "label": "步行·侧面",
+      "fps": 8,
+      "frame_count": 6,
+      "strip_path": "strips/walk_left.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 22,
+      "sheet_frames": [
+        352,
+        353,
+        354,
+        355,
+        356,
+        357
+      ]
+    },
+    "walk_up": {
+      "label": "步行·背面",
+      "fps": 8,
+      "frame_count": 6,
+      "strip_path": "strips/walk_up.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 23,
+      "sheet_frames": [
+        368,
+        369,
+        370,
+        371,
+        372,
+        373
+      ]
+    },
+    "diag_se_idle": {
+      "label": "斜右下待机",
+      "fps": 6,
+      "frame_count": 4,
+      "strip_path": "strips/diag_se_idle.png",
+      "strip_size": [
+        256,
+        64
+      ],
+      "sheet_row": 24,
+      "sheet_frames": [
+        384,
+        385,
+        386,
+        387
+      ]
+    },
+    "diag_se_run": {
+      "label": "斜右下奔跑",
+      "fps": 10,
+      "frame_count": 8,
+      "strip_path": "strips/diag_se_run.png",
+      "strip_size": [
+        512,
+        64
+      ],
+      "sheet_row": 25,
+      "sheet_frames": [
+        400,
+        401,
+        402,
+        403,
+        404,
+        405,
+        406,
+        407
+      ]
+    },
+    "diag_se_hurt": {
+      "label": "斜右下受击",
+      "fps": 30,
+      "frame_count": 6,
+      "strip_path": "strips/diag_se_hurt.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 26,
+      "sheet_frames": [
+        416,
+        417,
+        418,
+        419,
+        420,
+        421
+      ]
+    },
+    "diag_se_downed": {
+      "label": "斜右下倒地",
+      "fps": 24,
+      "frame_count": 7,
+      "strip_path": "strips/diag_se_downed.png",
+      "strip_size": [
+        448,
+        64
+      ],
+      "sheet_row": 27,
+      "sheet_frames": [
+        432,
+        433,
+        434,
+        435,
+        436,
+        437,
+        438
+      ]
+    },
+    "diag_ne_idle": {
+      "label": "斜右上待机(背面)",
+      "fps": 6,
+      "frame_count": 4,
+      "strip_path": "strips/diag_ne_idle.png",
+      "strip_size": [
+        256,
+        64
+      ],
+      "sheet_row": 28,
+      "sheet_frames": [
+        448,
+        449,
+        450,
+        451
+      ]
+    },
+    "diag_ne_run": {
+      "label": "斜右上奔跑(背面)",
+      "fps": 10,
+      "frame_count": 8,
+      "strip_path": "strips/diag_ne_run.png",
+      "strip_size": [
+        512,
+        64
+      ],
+      "sheet_row": 29,
+      "sheet_frames": [
+        464,
+        465,
+        466,
+        467,
+        468,
+        469,
+        470,
+        471
+      ]
+    },
+    "diag_ne_hurt": {
+      "label": "斜右上受击(背面)",
+      "fps": 30,
+      "frame_count": 6,
+      "strip_path": "strips/diag_ne_hurt.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 30,
+      "sheet_frames": [
+        480,
+        481,
+        482,
+        483,
+        484,
+        485
+      ]
+    },
+    "diag_ne_downed": {
+      "label": "斜右上倒地(背面)",
+      "fps": 24,
+      "frame_count": 7,
+      "strip_path": "strips/diag_ne_downed.png",
+      "strip_size": [
+        448,
+        64
+      ],
+      "sheet_row": 31,
+      "sheet_frames": [
+        496,
+        497,
+        498,
+        499,
+        500,
+        501,
+        502
+      ]
+    },
+    "attack": {
+      "label": "战斗攻击",
+      "fps": 24,
+      "frame_count": 16,
+      "strip_path": "strips/attack.png",
+      "strip_size": [
+        1024,
+        64
+      ],
+      "sheet_row": 32,
+      "sheet_frames": [
+        512,
+        513,
+        514,
+        515,
+        516,
+        517,
+        518,
+        519,
+        520,
+        521,
+        522,
+        523,
+        524,
+        525,
+        526,
+        527
+      ]
+    },
+    "jump_slash": {
+      "label": "跳跃斩击",
+      "fps": 10,
+      "frame_count": 6,
+      "strip_path": "strips/jump_slash.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 33,
+      "sheet_frames": [
+        528,
+        529,
+        530,
+        531,
+        532,
+        533
+      ]
+    },
+    "cheer_jump": {
+      "label": "欢呼跳跃",
+      "fps": 10,
+      "frame_count": 6,
+      "strip_path": "strips/cheer_jump.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 34,
+      "sheet_frames": [
+        544,
+        545,
+        546,
+        547,
+        548,
+        549
+      ]
+    },
+    "stretch": {
+      "label": "伸懒腰",
+      "fps": 6,
+      "frame_count": 6,
+      "strip_path": "strips/stretch.png",
+      "strip_size": [
+        384,
+        64
+      ],
+      "sheet_row": 35,
+      "sheet_frames": [
+        560,
+        561,
+        562,
+        563,
+        564,
+        565
+      ]
+    }
+  }
+}

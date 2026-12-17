@@ -1,0 +1,140 @@
+{
+  "preset_id": "64px_6h_f",
+  "name": "64px_6h_f",
+  "label": "64px 6头身修长女性素体（风格化长腿）",
+  "default_src": "resources/source/64px_6h_f_ref.jpg",
+  "bundled_cache": "resources/64px_6h_f",
+  "three_view": "resources/64px_6h_f/3view/64px_6h_f_3view_1x.png",
+  "default_ref_action": "idle_left",
+  "style_desc": "自定义区块化语义色块素体小人（64px 6头身修长女性素体（风格化长腿），站立身高 55px，天蓝头 #66B8FF、正/侧面亮黄脸 #FFE680 + 纯黑像素眼、薄荷绿上身双臂 #70D888、粉红双手 #FF77CC、薰衣草紫骨盆双腿 #C288FF、钴蓝双脚 #3D62D6；正/侧面 1px 纯黑 #000000 描边，背面 1px 亮红 #E60000 描边且整颗后脑勺全为天蓝严禁画脸；纯平填色、SFW 中性绝对不漏点）",
+  "grid": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "cols": 6,
+    "rows": 10
+  },
+  "groups": {
+    "core": [
+      "idle_left",
+      "run_left",
+      "attack_left",
+      "hurt",
+      "downed"
+    ],
+    "idle": [
+      "stand_front",
+      "idle_left",
+      "stand_back"
+    ],
+    "movement": [
+      "stand_front",
+      "idle_left",
+      "stand_back",
+      "walk_down",
+      "walk_left",
+      "walk_up",
+      "run_left"
+    ],
+    "combat": [
+      "idle_left",
+      "attack_left",
+      "hurt",
+      "downed"
+    ],
+    "base": [
+      "stand_front",
+      "idle_left",
+      "stand_back",
+      "walk_down",
+      "walk_left",
+      "walk_up",
+      "run_left",
+      "attack_left",
+      "hurt",
+      "downed"
+    ]
+  },
+  "actions": {
+    "stand_front": {
+      "label": "正面待机呼吸",
+      "frame_count": 4,
+      "fps": 6,
+      "strip": "idle/idle-0.png"
+    },
+    "idle_left": {
+      "label": "侧面待机呼吸",
+      "frame_count": 4,
+      "fps": 6,
+      "strip": "idle/idle-90.png"
+    },
+    "stand_back": {
+      "label": "背面待机呼吸",
+      "frame_count": 4,
+      "fps": 6,
+      "strip": "idle/idle-180.png",
+      "back": true
+    },
+    "walk_down": {
+      "label": "步行·正面",
+      "frame_count": 6,
+      "fps": 8,
+      "strip": "walk/walk-0.png"
+    },
+    "walk_left": {
+      "label": "步行·侧面",
+      "frame_count": 6,
+      "fps": 8,
+      "strip": "walk/walk-90.png"
+    },
+    "walk_up": {
+      "label": "步行·背面",
+      "frame_count": 6,
+      "fps": 8,
+      "strip": "walk/walk-180.png",
+      "back": true
+    },
+    "run_left": {
+      "label": "奔跑·侧面",
+      "frame_count": 6,
+      "fps": 10,
+      "strip": "run/run-90.png"
+    },
+    "attack_left": {
+      "label": "徒手攻击·侧面",
+      "frame_count": 6,
+      "fps": 10,
+      "strip": "attack/attack-90.png"
+    },
+    "hurt": {
+      "label": "受击·侧面",
+      "frame_count": 6,
+      "fps": 10,
+      "strip": "hurt/hurt-90.png"
+    },
+    "downed": {
+      "label": "倒地·侧面",
+      "frame_count": 6,
+      "fps": 10,
+      "strip": "downed/downed-90.png"
+    }
+  },
+  "aliases": {
+    "idle": "idle_left",
+    "idle_down": "stand_front",
+    "idle_side": "idle_left",
+    "idle_up": "stand_back",
+    "walk": "walk_down",
+    "run": "run_left",
+    "attack": "attack_left",
+    "idle-0": "stand_front",
+    "idle-90": "idle_left",
+    "idle-180": "stand_back",
+    "walk-0": "walk_down",
+    "walk-90": "walk_left",
+    "walk-180": "walk_up",
+    "run-90": "run_left",
+    "attack-90": "attack_left",
+    "hurt-90": "hurt",
+    "downed-90": "downed"
+  }
+}

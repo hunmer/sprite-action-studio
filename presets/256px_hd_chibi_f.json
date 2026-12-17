@@ -1,0 +1,142 @@
+{
+  "preset_id": "256px_hd_chibi_f",
+  "name": "256px_hd_chibi_f",
+  "label": "256px 高保真2D 2.5头身日系Q版素体（非像素）",
+  "render_style": "hd",
+  "foot_y": 246,
+  "default_src": "resources/source/256px_hd_chibi_f_ref.webp",
+  "bundled_cache": "resources/256px_hd_chibi_f",
+  "three_view": "resources/256px_hd_chibi_f/3view/256px_hd_chibi_f_3view_1x.png",
+  "default_ref_action": "idle_left",
+  "style_desc": "高保真高清 2D 矢量级流畅细线稿 2.5 头身日系 Q 版女性区块化语义色块素体（严禁像素画、严禁锯齿！略宽圆润大头与小圆耳天蓝色 #66B8FF、正/侧面亮黄色 #FFE680 脸部带简洁纯黑圆豆眼、窄肩平腹薄荷绿 #70D888 上躯干与纤细双臂、粉红色 #FF77CC 小巧双手、薰衣草紫 #C288FF 窄胯与清晰分离短腿、钴蓝色 #3D62D6 小巧双脚；正/侧面光滑深棕黑细线稿 #231F20，背面光滑亮红细线稿 #E60000 且整颗后脑勺与双耳全为天蓝严禁画脸；256×256 单格、站立高 204px、footY=246，纯平填色、SFW 中性绝对不漏点）",
+  "grid": {
+    "cell_width": 256,
+    "cell_height": 256,
+    "cols": 6,
+    "rows": 10
+  },
+  "groups": {
+    "core": [
+      "idle_left",
+      "run_left",
+      "attack_left",
+      "hurt",
+      "downed"
+    ],
+    "idle": [
+      "stand_front",
+      "idle_left",
+      "stand_back"
+    ],
+    "movement": [
+      "stand_front",
+      "idle_left",
+      "stand_back",
+      "walk_down",
+      "walk_left",
+      "walk_up",
+      "run_left"
+    ],
+    "combat": [
+      "idle_left",
+      "attack_left",
+      "hurt",
+      "downed"
+    ],
+    "base": [
+      "stand_front",
+      "idle_left",
+      "stand_back",
+      "walk_down",
+      "walk_left",
+      "walk_up",
+      "run_left",
+      "attack_left",
+      "hurt",
+      "downed"
+    ]
+  },
+  "actions": {
+    "stand_front": {
+      "label": "正面待机呼吸",
+      "frame_count": 4,
+      "fps": 6,
+      "strip": "idle/idle-0.png"
+    },
+    "idle_left": {
+      "label": "侧面待机呼吸",
+      "frame_count": 4,
+      "fps": 6,
+      "strip": "idle/idle-90.png"
+    },
+    "stand_back": {
+      "label": "背面待机呼吸",
+      "frame_count": 4,
+      "fps": 6,
+      "strip": "idle/idle-180.png",
+      "back": true
+    },
+    "walk_down": {
+      "label": "步行·正面",
+      "frame_count": 6,
+      "fps": 8,
+      "strip": "walk/walk-0.png"
+    },
+    "walk_left": {
+      "label": "步行·侧面",
+      "frame_count": 6,
+      "fps": 8,
+      "strip": "walk/walk-90.png"
+    },
+    "walk_up": {
+      "label": "步行·背面",
+      "frame_count": 6,
+      "fps": 8,
+      "strip": "walk/walk-180.png",
+      "back": true
+    },
+    "run_left": {
+      "label": "奔跑·侧面",
+      "frame_count": 6,
+      "fps": 10,
+      "strip": "run/run-90.png"
+    },
+    "attack_left": {
+      "label": "徒手攻击·侧面",
+      "frame_count": 6,
+      "fps": 10,
+      "strip": "attack/attack-90.png"
+    },
+    "hurt": {
+      "label": "受击·侧面",
+      "frame_count": 6,
+      "fps": 10,
+      "strip": "hurt/hurt-90.png"
+    },
+    "downed": {
+      "label": "倒地·侧面",
+      "frame_count": 6,
+      "fps": 10,
+      "strip": "downed/downed-90.png"
+    }
+  },
+  "aliases": {
+    "idle": "idle_left",
+    "idle_down": "stand_front",
+    "idle_side": "idle_left",
+    "idle_up": "stand_back",
+    "walk": "walk_down",
+    "run": "run_left",
+    "attack": "attack_left",
+    "idle-0": "stand_front",
+    "idle-90": "idle_left",
+    "idle-180": "stand_back",
+    "walk-0": "walk_down",
+    "walk-90": "walk_left",
+    "walk-180": "walk_up",
+    "run-90": "run_left",
+    "attack-90": "attack_left",
+    "hurt-90": "hurt",
+    "downed-90": "downed"
+  }
+}

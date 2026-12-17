@@ -1,0 +1,314 @@
+---
+name: sprite-action-studio
+description: >-
+  精灵动作工坊。用于像素或高清角色的语义色块素体、骨架接入、动作生成与跨骨架迁移、
+  角色换装、红框精灵表打包拆分、透明帧条和 GIF 质检。支持 64px_3h 等预设。
+  可用 LibTV 或用户提供的生图方式，离线操作无需生图工具。
+---
+
+# 精灵动作工坊（sprite-action-studio）
+
+## 本地预览与搜索
+
+在 `~/Documents/sprite-action-studio` 下运行，Python 3.10+。预览和搜索只需标准库。打包等图像操作另需 Pillow 和 NumPy。
+
+```bash
+python3 "scripts/serve.py" --port 8765
+# 浏览器打开 http://127.0.0.1:8765/preview.html
+python3 "scripts/sprite_to_mannequin.py" search "手枪"
+python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --source github
+```
+
+- 每套骨架内置正侧背待机、正侧背步行、侧跑、攻击、受击、倒地。默认骨架的侧待机为 `idle_breath`，别名 `idle_left`。
+- 本地扩展库默认在 `../sprite-action-library/`，包含 `catalog.json` 和 `<骨架ID>/<动作ID>/<原文件名>.png`。新增动作通过 `commit-action` 入库。预览刷新即生效。需要离线单文件时运行 `python3 "scripts/build_preview_html.py"` 导出 `preview_offline.html`。
+- 网络源使用相同布局的公开 GitHub 仓库，索引放在仓库根目录。在 `config.local.json` 填写 `repository`（如 `https://github.com/owner/repo`）和 `branch`（默认 `main`）。网页选择 GitHub 或搜索加 `--source github`。基础动作始终从本地读取，远程扩展只读。打包、入库使用本地库。
+- 下文命令可从 Tactics 项目通过兼容链接执行，也可直接使用工坊绝对路径。
+
+## 先选择生图方式
+
+1. 先查现有动作。列举、打包、拆条、质检、入库、重建预览和处理已有原图都在本地执行，跳过生图工具检查。
+2. 需要生图时优先用用户已指定的方法。未指定时检查 `libtv` 可执行文件，存在时沿用下方默认流程。安装了 CLI 但未绑定画布时可用已有画布，勿将此误判为未安装。
+3. 缺少 CLI 且用户未提供方法时，先准备参考图和提示词，再一次问清「你希望用哪种方式生图？可以提供现有生图工具、命令或 API 的调用方法，也可以自行生成后回传原图。」无需安装 LibTV。已有可用说明时直接复用，不要重复询问。凭证用本机配置或环境变量，不写进提示词。
+4. 按本项目约定选择对应模型，外部服务实际调用时使用该服务支持的模型 ID。用户指定其他模型时遵循其选择。交付时标明实际工具、模型和任何格式差异。
+
+| LibTV 名称 | 外部生图名称 | 默认用途 |
+|---|---|---|
+| Lib Image 2.6（含 Pro） | GPT Image 2.6 | 引导图动作迁移 |
+| General Image 3 | NanoBanana 3 | 新动作、整表转换、角色迁移 |
+
+## 外部生图与回收
+
+保留相同的参考图顺序、格数、比例、背景和动作说明。把 `{{REF_NODE}}`、`{{POSE_NODE}}` 等节点标记改成对应的附件编号。用用户提供的工具生成，或将输入文件与提示词交给用户回传原图。每批使用独立输出目录。拿到原图后按下表保存，沿用原命令参数，将准备选项换为回收选项。完成后照常做透明度、帧序、脚底和 GIF 质检。
+
+| 任务 | 离线准备 | 回收 |
+|---|---|---|
+| `new-action` | `--dry-run` 导出 `<name>_ref_plate.png`、`<name>_prompt.txt`，有 `--pose-ref` 时一并提供 | `<name>_raw.png` + `--repostprocess` |
+| `migrate-actions` | `--build-only` 导出 `migration_input_guided.png`、`migration_prompt.txt` | `migration_output_raw.png` + `--repostprocess` |
+| `convert-sheet` | `--dry-run` 导出 `chunks/chunk_NN_in.png` 和同编号的 `chunk_NN_prompt.txt` | 各批保存为 `chunks/chunk_NN_raw.png`，加 `--repostprocess` |
+| `transfer.py` | `--dry-run` 取得模板、角色引用、提示词及打包信息 | 用 `postprocess_grid.py --raw <原图> --manifest <manifest> --gt-mask <gtMask> --out-dir <目录> --prefix <名称>` |
+| `generate.py` | `--dry-run` 取得 A/B 提示词，分别附对应模板和角色图 | 用 `postprocess_sheet.py --sheet-a <A原图> --sheet-b <B原图> --out-dir <目录> --prefix <名称>`，只传生成的表 |
+| `init-skeleton` | `--dry-run` 查看计划，按 [骨架指南](references/custom-skeleton-guide.md) 分阶段准备三视图和动作锚点 | 按 `scripts/init_skeleton.py` 对应模式的文件名放置各阶段原图，用 `--repostprocess` 回收 |
+
+原生 GIF 需单独确认所选工具支持动画输出，提示词改成按时间播放、每帧一个角色。若只支持静态图，生成网格 PNG 后本地合成，并注明来源。不要将 GIF 直接作为网格原图回收。
+
+### Bundled Skeletons (`--skeleton <id>`, alias `--preset`)
+
+| Skeleton ID | Label & Proportions | Cell & Standing Height | Actions | Storage Directory |
+| :--- | :--- | :--- | ---: | :--- |
+| **`64px_3h`** *(default)* | 八方旅人 3 头身纤细素体（小圆头、窄躯干、修长双腿） | `64×64` (`~38px`, `footY=62`) | 10 基础 + 42 扩展 | `resources/64px_3h/strips/` |
+| **`64px_6h_f`** | 6 头身风格化修长女性素体（小头+大耳、细腰、超修长双腿） | `64×64` (`55px`, `footY=62`) | 10 组基础动作 | `resources/64px_6h_f/strips/` |
+| **`64px_chibi_2h`** | 2 头身 Q 版素体（大圆头短身、5 向待机/步行/奔跑 + 战斗） | `64×64` (`42px`, `footY=62`) | 10 基础 + 8 扩展 | `resources/64px_chibi_2h/strips/` |
+| **`64px_chibi_f`** | Q 版女性素体（大圆头+双耳、窄肩细腰、圆润宽胯、微喇叭腿） | `64×64` (`54px`, `footY=62`) | 10 组基础动作 | `resources/64px_chibi_f/strips/` |
+| **`64px_chibi_mini`** | 超迷你 1.6 头身豆丁素体（15×25 大头短身 Q 弹比例） | `64×64` (`25px`, `footY=62`) | 10 组基础动作 | `resources/64px_chibi_mini/strips/` |
+| **`256px_hd_chibi`** | 高保真 2D 非像素软萌棉花娃娃素体（光滑矢量细线稿、2.2 头身） | `256×256` (`204px`, `footY=246`, HD) | 10 基础 + 1 扩展 | `resources/256px_hd_chibi/strips/` |
+| **`256px_hd_chibi_f`** | 高保真 2D 非像素 2.5 头身日系 Q 版素体（圆润大头、窄肩平腹、分离短腿） | `256×256` (`204px`, `footY=246`, HD) | 10 组基础动作 | `resources/256px_hd_chibi_f/strips/` |
+| **`256px_hd_7h_f`** | 高保真 2D 非像素 7.5 头身高挑女性素体（小头长颈、细腰圆胯、修长双腿） | `256×256` (`204px`, `footY=246`, HD) | 10 组基础动作 | `resources/256px_hd_7h_f/strips/` |
+
+- All CLI subcommands (`list`, `pack`, `new-action`, `commit-action`, `convert-sheet`, `migrate-actions`, `build_preview_html.py`) accept **`--skeleton <id>`** (alias `--preset`, default `64px_3h`), isolating every skeleton's strips and preset registry under its own `resources/<skeleton>/` and `presets/<skeleton>.json`.
+- `migrate-actions` additionally supports `--source-skeleton <src_id>` to migrate pose strips from one skeleton (e.g. `64px_3h`) onto another skeleton (e.g. `64px_chibi_f`).
+
+---
+
+## Default Toolchain & Model Routing (`libtv` CLI)
+
+以下为选择 LibTV 时的默认参数。外部工具按上表映射模型，沿用相同的模板和后处理。
+
+| Stage / Task | Default Script & Subcommand | Default Model & Key Settings | Visual Guide & Post-Processing Pipeline |
+| :--- | :--- | :--- | :--- |
+| **1. 动作打包 + 红框预设图** *(离线，0 API)* | `scripts/sprite_to_mannequin.py pack` | Offline (PIL + NumPy) | 输出透明 1× `*_sheet.png` + 代码红框图 `*_sheet_guided.png`（`scripts/red_guide.py`：`#E12D2D` 角色实际宽度红框 + 行头顶/脚底双红水平线）+ `*_sheet.json` + `*_prompt.txt` |
+| **2. 既有/外部动作迁移至区块化素体** *(推荐批量)* | `scripts/sprite_to_mannequin.py migrate-actions` | **`Lib Image 2.6 Pro`** (`modeType=image2image`, `resolution=2K`, `quality=high`, `output_format=png`, `background=opaque`)；追求极致帧数/坐标 0 漂移时可切 `--model "General Image 3"` (`thinking=HIGH`) | **行锚点红框引导**（参考 `sprite-style-transfer`）：每行第 1 列放匹配朝向的当前区块化素体锚点 → 头顶与脚底画双红水平线贯通最右 → 右侧待迁移帧按锚点头宽自动预瘦身并降透明度（`--ghost-opacity 0.22–0.50`，大动态可超红框）→ 每帧独立红框宽=第 1 列实际角色宽、上下不超双水平线。提取走 **`extract_row_migration_sheet_calibrated`**（以每行第 1 列锚点为光学尺消除纵向漂移与缩放，自动拼接分片行并统一回 `footY=62`、1× 透明 RGBA + 语义色板对齐） |
+| **3. 整表去衣/生成新素体动作** | `scripts/sprite_to_mannequin.py new-action` / `convert-sheet` | **`General Image 3`** (`modeType=image2image`, `resolution=2K`, `thinking=HIGH`, `outputType=png`) | 0.00 px 脚底漂移，纯白底生成 → 四连通泛洪抠出真透明 `Alpha=0` → 亚像素网格相位对齐 + 核心中值采样恢复 1× RGBA + 语义色板与 1px 黑/红闭合描边对齐 |
+| **4. 角色换皮 / 动作迁移（任意精灵表或 72 帧预设）** | `scripts/transfer.py` / `scripts/generate.py` | **`General Image 3`** (`2K`, `thinking=HIGH`) 或 `General image V2.1` | 使用红框语义模板（`resources/tmpl_seg_sheet{A,B}_4x_guided.png` 或 `pack_and_segment.py` 自动打包提取）→ `postprocess_grid.py` / `postprocess_sheet.py` 恢复 1× Perfect-Pixel RGBA 与深/浅底 QA 预览 |
+| **5. 序列帧顺序与像素质检门禁** *(离线，入库前必跑)* | `scripts/check_sequence_order.py` | Offline (PIL + NumPy) | 自动检测连续/首尾重复卡顿帧、循环旋转方向反转（`--track-part feet\|head --mode ccw\|cw`，并给出单调重排建议）、倒地/受击头脚左右翻转（`--mode no-flip`）、身高橡皮拉伸（`--max-height-delta`）、`footY`/中心漂移及正背面红黑描边串色；退出码 `0=PASS / 1=FAIL` |
+| **6. 成品逆向拆条 & 预览 GIF** *(离线)* | `scripts/sprite_to_mannequin.py unpack` | Offline | 自动读取同目录 `*_sheet.json`，将 1× 或 2K 成品表还原拆条至 `strips/*.png` + `gifs/*.gif`（GIF 须用共享全局调色板 + `disposal=1`，严禁 `RGBA.convert("P", ADAPTIVE)` + `disposal=2` 导致闪烁/截断） |
+
+### Key Engineering Rules for `Lib Image 2.6 Pro` Migration (`migrate-actions`)
+- **每行动作帧数上限**：使用 `Lib Image 2.6 Pro` 时，单行建议 **≤ 6 帧**（超长动作如 16 帧 `attack` 用分片语法 `attack:0:6,attack:6:12,attack:12:16` 拆行，脚本自动拼接回完整 16 帧长条），避免 8 帧长行被压缩漏帧。
+- **画幅比例匹配**：6 行×9 列用 `--min-cols 9 --ratio 3:2`；4 行×8 列用 `--min-cols 8 --ratio 2:1`；避免非原生比例拉伸。
+- **虚影透明度（`--ghost-opacity`）**：常规动作默认 `0.22–0.28`；复杂连招/伸展动作提高到 `0.45–0.50` 防止模型自由发挥；代码已自动柔化黑边并按第 1 列锚点头宽做水平预瘦身，避免拉胖体型。
+- **第 1 列光学尺校准**：`Lib Image 2.6 Pro` 默认自动启用 `extract_row_migration_sheet_calibrated`，以每行第 1 列锚点实测渲染高度校准该行步长，自动消除行间缩放/纵向漂移并保留跳跃类动作的腾空高度差。
+
+---
+
+### Semantic Color-Block & Red-Border Standard
+- **Sky Blue `#66B8FF`**: smooth round head / back of head (no hanging hair)
+- **Yellow `#FFE680`**: face (front / 45° / side only) with crisp **1×2px `#000000` pixel eye positions** indicating gaze/facing
+- **Pink `#FF77CC`**: hands / wrists (avoids orange fireball hallucinations)
+- **Mint Green `#70D888`**: torso & upper arms (neutral SFW, no clothes folds)
+- **Lavender `#C288FF`**: pelvis & cleanly separated legs (no skirt/robe)
+- **Cobalt Blue `#3D62D6`**: feet / ankles
+- **Outlines**: `1px` Black `#000000` (front/side) vs `1px` Bright Red `#E60000` (back-facing, NO face/eyes)
+- **Code-Drawn Red Bounds (`#E12D2D`)**: Handled by `scripts/red_guide.py` — red boxes strictly match actual character width (Column-0 anchor width on migration sheets; tight sprite width on packed sheets) and never exceed the row's top/bottom horizontal guide lines. All guide lines & red boxes are stripped in output.
+
+### Core Workflows
+
+1. **`list`** *(offline)* — Inspect all bundled actions, groups, aliases, and frame counts.
+2. **`pack`** *(offline, 0 `libtv` calls)* — Pack selected actions/groups into 1-row × N-col transparent RGBA strips, combined `*_sheet.png`, **red-bordered `*_sheet_guided.png` + `*_sheet_guided.meta.json`** (enabled by default; disable with `--no-red-border`), `*_sheet.json`, and `*_prompt.txt`.
+3. **`migrate-actions`** *(LibTV default **`Lib Image 2.6 Pro`**)* — Builds an anchor-guided migration sheet (`9×6` `3:2` / `8×4` `2:1`), runs `Lib Image 2.6 Pro` (or `--model "General Image 3"`), performs Column-0 optical-ruler calibrated 1× transparent RGBA recovery & multi-row slice stitching, and optionally applies (`--apply`) into the local action library.
+4. **`new-action`** / **`commit-action`** *(default `General Image 3`, offline commit)* — Generate a brand-new semantic mannequin action into staging (+ looping preview GIFs) and commit once approved.
+5. **`unpack`** *(offline)* — Reverse-slice a finished character sprite sheet using `*_sheet.json` into 1× RGBA strips + preview GIFs.
+6. **Universal Motion Transfer (`scripts/transfer.py`) & Octopath 72-Frame Preset (`scripts/generate.py`)** *(merged from `octopath-sprite-sheet-72`)* — Transfer any pose strip folder (`--pose-dir`), grid sheet (`--pose-sheet`), or the bundled red-bordered 72-frame Octopath semantic mannequin templates (`resources/tmpl_seg_sheet{A,B}_4x_guided.png`) onto any target character reference (`--ref`).
+
+---
+
+## Bundled Resources (`resources/<skeleton>/`) & Reference Guides
+
+- **Custom Skeleton Upload & Onboarding Guide**: [references/custom-skeleton-guide.md](references/custom-skeleton-guide.md) — 【上传与接入自定义骨架指南】：覆盖 3 类素材（三视图原画/3D灰模、`.aseprite` 动作包、单张像素模板）从锚点制作、语义重着色、10 组基础动作生成、QA 门禁、`presets/<id>.json` 注册到多骨架预览与跨骨架迁移的完整步骤。
+- **Clothed Illustration Skeleton Extraction Guide**: [references/skeleton-extraction-guide.md](references/skeleton-extraction-guide.md) — 【带服饰角色立绘提取三视图骨架实战指南】：针对含完整衣物、长发、道具、兽耳/尾巴的 2D 角色原画，采用「四栏水平三线比例尺标法（颅顶/下巴/脚底锁定）+ 投影间隙切分 + HD 抗锯齿抠底」精准提取中性语义三视图，汇总跨体型模板干扰、头身比拉长、等分硬切指尖等核心避坑经验。
+- **Prompt Engineering & Battle-Tested Action Templates**: [references/general-image-3-action-prompt-guide.md](references/general-image-3-action-prompt-guide.md) — 8 core visual-anchor & prompt rules + ready-to-copy `General Image 3` templates for roll, dance, 16f weapon attacks, dodge, use_item, back-red climb, diagonal hurt/downed/idle, and neutral-gray vehicles (`ride_moto`, `ride_bike`).
+
+Preset naming convention: `<cell_px>px_<head_ratio>h` (currently `64px_3h` = `64×64` cell, 3头身).
+
+- `resources/source/64px_3h_ref.webp`: Original `384×1600` (`6×25`, `64×64`/cell) reference sheet.
+- 基础帧条位于 `resources/<骨架ID>/strips/<分类>/`。完整动作清单以 `list` 为准。
+- `resources/64px_3h/64px_3h_mannequin_sheet.png`: Full 43-row combined semantic mannequin sheet (`1024×2752`, transparent RGBA).
+- `resources/64px_3h/64px_3h_mannequin_full_6x25.png`: Original `6×25` layout semantic mannequin sheet (`384×1600`, transparent RGBA).
+- `resources/tmpl_seg_sheet{A,B}_{1x,4x,4x_guided}.png` + `resources/gt_mask_reference.npz`: Bundled Octopath 72-frame semantic mannequin templates (clean + red-bordered guided variants).
+- `resources/64px_3h/64px_3h_mannequin_manifest.json`: Full coordinate manifest.
+
+---
+
+## Usage
+
+### Gemini 网页操作（仅本地执行）
+
+上传给 Gemini 的流程文件为 [sprite-outfit-layer-workflow/SKILL.md](sprite-outfit-layer-workflow/SKILL.md)。浏览器操作经验保留在本节。
+
+- 换装批量生成优先固定 8×8。每格 64×64，2K 原图每格 256×256。超出 64 帧时按动作分批，记录每格的来源帧号，重叠帧只用于对照。同一连续动作取自同一批。按本 skill 的语义色块与背面红边规则（`scripts/transfer.py` / `scripts/generate.py`）逐批从红框模板直接生成，避免在上一批成图上连续重绘。
+- 职业换装按完整套装处理。每批直接下载透明 PNG，同时保存 Gemini 输出的同名 JSON，不打包。只在明确要求独立部件时拆层。可在同一任务空间为每批新开一个会话并发提交，按表名核对输出，避免同名文件覆盖。
+- 使用 `postprocess_grid.py` 按网格恢复 1× 像素并检查深浅底预览。核对 JSON 的实际格宽、有效帧范围和动作映射。导入时一套职业只在 `outfits.json` 占一项，使用完整原图，素体单独切换。
+- 复现已有角色时，从原精灵表同一组动作中取比例、造型统一的参考帧，优先选正、侧、背同一相位。以最近邻等倍放大后随素体表和动作说明一同上传。角色外观只由参考图提供，提示词仅说明文件用途、姿势和网格要求。
+- 在 Gemini 局部修图时，点击图片右上角「编辑」，在图片编辑工具内提交修改。不要在聊天框发送修图指令。拆层前核对已应用修改的最新版本。
+- 换装原图从第一阶段起就要求透明背景 RGBA PNG。每次生成、编辑、拆层后都检查实际 Alpha、空格和深浅底预览。若上传会转成 JPEG，先核对实际下载的 PNG。发现背景不透明、伪透明或白边时退回重做。
+- 浏览器扩展可能接管下载。先记录下载目录及分类子目录的状态，监听新增或更新的 PNG、JSON（含带编号的同名文件）。待文件大小稳定并验证可读后再导入，长时间没有变化再提醒用户。
+
+### 1. List Available Skeletons, Actions & Groups / Onboard Custom Skeleton
+
+```bash
+# List all registered skeletons
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py skeletons
+
+# One-shot custom skeleton onboarding (pixel 64x64 default, or --render-style hd for 256x256 smooth 2D lineart):
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py init-skeleton \
+  --skeleton 64px_my_hero --src "path/to/ref_or_aseprite_dir" --label "64px 我的自定义素体"
+
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py init-skeleton \
+  --skeleton 256px_hd_doll --src "path/to/hd_ref.jpg" --render-style hd --label "256px 高保真2D素体"
+
+# List actions for a specific skeleton (default: 64px_3h)
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py list --skeleton 64px_chibi_f
+```
+
+### 2. Pack Multiple Actions into Strips + Complete Sprite Sheet (Offline, 0 `libtv` Calls)
+
+```bash
+# Pack actions from a specific skeleton (e.g. 64px_chibi_f base set or core):
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py pack \
+  --skeleton 64px_chibi_f \
+  --actions movement,combat \
+  --gif \
+  --out-dir gen/mannequin/chibi_f_pack
+
+# Pick specific actions or groups on default 64px_3h skeleton:
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py pack \
+  --skeleton 64px_3h \
+  --actions movement,attack,hurt,downed \
+  --gif \
+  --out-dir gen/mannequin/my_pack
+
+# Or pack the full Octopath 72-frame set (24 actions):
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py pack \
+  --actions octopath72 \
+  --out-dir gen/mannequin/octopath72_pack
+
+# Horizontally mirror specific actions per-frame (preserves frame order 0..N-1):
+# Option A: --flip <actions|all> flips selected actions in place
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py pack \
+  --actions stand_front,stand_back,idle_breath,diag_se_idle,diag_ne_idle \
+  --flip diag_se_idle,diag_ne_idle --sheet-layout rows \
+  --out-dir gen/mannequin/idle_5dir_flipped
+
+# Option B: inline ':flip' suffix includes BOTH original and mirrored rows in one sheet
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py pack \
+  --actions idle_breath,idle_breath:flip,walk_left,walk_left:flip \
+  --sheet-layout rows --gif --out-dir gen/mannequin/lr_pack
+```
+
+Outputs:
+- `strips/<action>.png` (1-row × N-col transparent 1× RGBA strip per unique action)
+- `64px_3h_mannequin_sheet.png` (complete combined transparent 1× RGBA sprite sheet; `--sheet-layout compact` is default; also supports `rows` and `grid` + `--sheet-cols`)
+- `64px_3h_mannequin_sheet_guided.png` + `64px_3h_mannequin_sheet_guided.meta.json` (**enabled by default**, disable via `--no-red-border`; 4× nearest-neighbor white-bg sheet with code-drawn tight character-width `#E12D2D` red bounding boxes and row head/foot horizontal guide lines via `scripts/red_guide.py`)
+- `64px_3h_mannequin_sheet.json` (JSON spec exported **by default**, disable via `--no-export-json`)
+- `64px_3h_mannequin_prompt.txt` (ready-to-paste 1-based `(row, col)` + semantic color-block + red-border + back-facing prompt guide)
+- `64px_3h_mannequin_qa_light.png` & `64px_3h_mannequin_qa_dark.png`
+- `gifs/<action>.gif` (when `--gif` is passed)
+
+### 3. Add a New Action via `libtv` General Image 3 (Stage + Preview GIF for User Review)
+
+Only invoke `libtv` when the user needs an action that does not exist yet (use `--max-snap 0` for jumping/airborne actions so jump arcs are preserved):
+
+```bash
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py new-action \
+  --name cast_spell \
+  --label "施法咏唱" \
+  --frames 6 \
+  --fps 8 \
+  --facing left \
+  --desc "朝左斜45度双手施法：第1-2帧双手抬起蓄力，第3-4帧双手向前推出释放，第5-6帧手臂收回站稳，纯素体动作无任何光效" \
+  --out-dir gen/mannequin/staging/cast_spell
+```
+
+Outputs in staging (preset is **NOT** modified yet):
+- `cast_spell.png` (1-row × 6-col native `384×64` RGBA strip)
+- `cast_spell_preview.gif` & `cast_spell_preview_dark.gif` (4× nearest-neighbor looping animation GIF at target FPS)
+- `cast_spell_qa_light.png` & `cast_spell_qa_dark.png`
+
+### 4. Pre-Commit Sequence Order & QA Check (`scripts/check_sequence_order.py`) + Commit
+
+Before committing any newly generated or regenerated strip into the local action library, run `scripts/check_sequence_order.py` to gate against duplicate stutter frames, cyclic pedaling/rolling direction reversals, head-feet flip-flops, height stretch, and outline leaks (exit code `0` = PASS, `1` = FAIL):
+
+```bash
+# Cyclic rotation order check (e.g., bicycle pedaling CCW, roll somersault CCW)
+python .agents/skills/sprite-action-studio/scripts/check_sequence_order.py \
+  gen/mannequin/ride_bike_new/ride_bike-90.png \
+  --track-part feet --mode ccw --y-min 30
+
+# Check raw 3x3 grid BEFORE slicing (auto-prints suggested monotonic slot order if scrambled)
+python .agents/skills/sprite-action-studio/scripts/check_sequence_order.py \
+  gen/mannequin/ride_bike_new/ride_bike_fix1_raw.png \
+  --grid 3x3 --slots 1,2,3,4,5,6,7,8 --track-part feet --mode ccw --y-min 250
+
+# Directional fall/collapse check (catches head-feet horizontal flip-flop)
+python .agents/skills/sprite-action-studio/scripts/check_sequence_order.py \
+  gen/mannequin/diag_se_downed_regen/downed-45.png \
+  --no-loop --mode no-flip --max-foot-drift 0
+
+# Back-facing red-outline + idle breathing height stability check
+python .agents/skills/sprite-action-studio/scripts/check_sequence_order.py \
+  gen/mannequin/diag_ne_idle_regen/idle-135.png \
+  --back --max-height-delta 2 --max-foot-drift 0
+```
+
+Once QA passes and the user approves the GIF preview (always encode GIFs with a **single shared global palette** on RGB + `disposal=1` + roundtrip decode check; never call `RGBA.convert("P", palette=ADAPTIVE)` with `disposal=2`), commit into the skill library and refresh the preview page:
+
+```bash
+python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py commit-action \
+  --staging gen/mannequin/staging/cast_spell \
+  --group combat
+```
+
+新动作写入本地扩展库并更新 catalog.json。
+
+### 5. Anchor-Guided Action Migration (`migrate-actions`, Default: `Lib Image 2.6 Pro`)
+
+Migrates legacy or external action strips into the current eye-marked semantic Octopath mannequin (`scripts/red_guide.py`):
+- Column 0 of every row holds the facing-matched current semantic Octopath mannequin anchor (`_se_` auto-flips horizontally to match front-right gaze; back actions use the red-outlined `idle-180` anchor);
+- Two red horizontal lines extend from Column 0's head top and foot bottom all the way to the right edge;
+- Each right-side target frame is auto-slimmed to Column 0's head width, softened to low opacity (`--ghost-opacity`, default `0.22`; raise to `0.45–0.50` for complex multi-hit combos), and framed by a red box whose **width equals Column 0's actual character width** and whose top/bottom never exceed the two horizontal lines (dynamic limbs may freely extend past the red box);
+- After generation, `extract_row_migration_sheet_calibrated` uses each row's Column-0 anchor as an optical scale ruler to normalize height (`37–38px`), align foot baseline (`footY=62`, preserving jump arcs), stitch multi-row slices (`action:start:end`), and output crisp 1× transparent RGBA strips.
+
+```bash
+# Standard 6-row migration (9x6, 3:2) via default Lib Image 2.6 Pro
+python3 .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py migrate-actions \
+  --actions diag_se_idle,diag_se_run,diag_se_hurt,diag_se_downed,diag_ne_idle,diag_ne_run \
+  --min-cols 9 --ratio 3:2 --ghost-opacity 0.22 --gif \
+  --out-dir gen/mannequin/migrate_batch1
+
+# Long strip (>6 frames) split across rows (8x4, 2:1) — auto-stitched back into attack-45.png (16f)
+python3 .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py migrate-actions \
+  --actions attack:0:6,attack:6:12,attack:12:16,stretch \
+  --min-cols 8 --ratio 2:1 --ghost-opacity 0.50 --gif --apply \
+  --out-dir gen/mannequin/migrate_attack_stretch
+```
+
+Pass `--build-only` to inspect `migration_input_guided.png` before spending a LibTV call, `--model "General Image 3"` if strict 0-drift pose fidelity is preferred over Lib 2.6 Pro stylization, `--repostprocess` to re-extract without regenerating, or `--apply` to overwrite matched strips directly in the local action library.
+
+### 6. Universal Motion Transfer & Octopath 72-Frame Character Generation (Merged)
+
+```bash
+# Universal transfer from any animation strip folder or grid sheet
+python3 .agents/skills/sprite-action-studio/scripts/transfer.py \
+  --pose-dir "path/to/strips" --ref "path/to/char.png" \
+  --name my_char --desc "角色外观描述" --out-dir gen/sprites/my_char
+
+# Octopath 72-frame preset using red-guided semantic mannequin templates
+python3 .agents/skills/sprite-action-studio/scripts/generate.py \
+  --ref "path/to/char_3view.png" --name my_hero \
+  --desc "角色外观描述" --out-dir gen/sprites/my_hero
+```
+
+---
+
+## Built-In Action Groups & Presets (`64px_3h`)
+
+| Group | Included Actions | Total Frames |
+| --- | --- | ---: |
+| `all` | 全部本地动作 | 动态统计 |
+| `octopath72` | Rows 0–12 (`hurt`..`walk_up`, 24 actions, exact Octopath 72-frame layout) | 72 |
+| `weapon_attacks` | 9 × 16-frame weapon-equip attacks (`sword_slash`, `greatsword_cleave`, `lance_thrust`, `axe_sweep`, `dagger_stab`, `bow_shoot`, `staff_cast`, `hammer_slam`, `shield_bash`) | 144 |
+| `movement` | `idle_breath`, `walk_down/left/up`, `run_down/left/up` | 42 |
+| `diagonal` | `diag_se_{idle,run,hurt,downed}` + `diag_ne_{idle,run,hurt,downed}` | 50 |
+| `combat` | `idle_breath`, `attack_left`, `hurt`, `guard`, `ready`, `crouch`, `downed`, `victory`, `battle_jump`, `battle_dash`, + 9 `weapon_attacks` | 164 |
+| `core` | `idle`, `run_down`, `attack` (`attack_left`), `hurt`, `downed` | 20 |
+
+Aliases: `idle` → `idle_breath`, `run` → `run_down`, `idle_down` → `stand_front`, `idle_left` → `idle_breath`, `idle_up` → `stand_back`.

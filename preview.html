@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sprite-to-Mannequin 动作帧预览表</title>
+<style>
+  :root {
+    --bg: #11141d;
+    --panel: #191e2c;
+    --border: #2b3347;
+    --text: #e6ebf5;
+    --muted: #8f9bb3;
+    --accent: #5aa9ff;
+    --red: #e64545;
+    --cell-bg: #181c2b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px 24px 48px;
+  }
+  h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: rgba(25, 30, 44, 0.96);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .ctrl { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .ctrl label { color: var(--muted); }
+  button, select {
+    background: #232a3d;
+    color: var(--text);
+    border: 1px solid #36415c;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  button.active { background: #264873; border-color: var(--accent); color: #fff; }
+  .cats { display: flex; flex-wrap: wrap; gap: 6px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  th, td {
+    border-bottom: 1px solid var(--border);
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: middle;
+  }
+  th {
+    background: #202739;
+    color: #b7c3db;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255, 255, 255, 0.02); }
+  .col-info { width: 210px; min-width: 190px; }
+  .col-anim { width: 150px; text-align: center; }
+  .act-name { font-weight: 600; font-size: 14px; color: #fff; }
+  .act-key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--accent); margin-top: 2px; }
+  .act-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .badge {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #263047;
+    color: #b8c6e0;
+  }
+  .badge.back { background: rgba(230, 69, 69, 0.22); color: #ff8c8c; border: 1px solid rgba(230, 69, 69, 0.45); }
+  .anim-box {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .sprite-canvas {
+    image-rendering: pixelated;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background-color: var(--cell-bg);
+  }
+  .bg-checker {
+    background-color: #cbd2df !important;
+    background-image:
+      linear-gradient(45deg, #e7ecf5 25%, transparent 25%),
+      linear-gradient(-45deg, #e7ecf5 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #e7ecf5 75%),
+      linear-gradient(-45deg, transparent 75%, #e7ecf5 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  }
+  .frames-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: flex-end;
+  }
+  .frame-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+  }
+  .frame-card canvas {
+    image-rendering: pixelated;
+    border-radius: 5px;
+    border: 1.5px solid var(--border);
+    background-color: var(--cell-bg);
+    transition: border-color 0.08s;
+  }
+  .frame-card.active canvas {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px rgba(90, 169, 255, 0.4);
+  }
+  .frame-idx {
+    font-size: 10px;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .frame-card.active .frame-idx { color: var(--accent); font-weight: 600; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    border: 1px solid rgba(255,255,255,0.25);
+  }
+</style>
+</head>
+<body>
+  <h1>Sprite-to-Mannequin 区块化素体动作帧预览表（<span id="skelTitle">加载中</span>）</h1>
+  <div class="sub" id="summaryText"></div>
+  <div class="legend">
+    <span class="swatch"><span class="dot" style="background:#66B8FF"></span>头顶 #66B8FF</span>
+    <span class="swatch"><span class="dot" style="background:#FFE680"></span>脸部(含眼位) #FFE680</span>
+    <span class="swatch"><span class="dot" style="background:#70D888"></span>躯干/双臂 #70D888</span>
+    <span class="swatch"><span class="dot" style="background:#FF77CC"></span>手部 #FF77CC</span>
+    <span class="swatch"><span class="dot" style="background:#C288FF"></span>双腿 #C288FF</span>
+    <span class="swatch"><span class="dot" style="background:#3D62D6"></span>双脚 #3D62D6</span>
+    <span class="swatch"><span class="dot" style="background:#E60000"></span>背面红边 #E60000</span>
+  </div>
+
+  <div class="toolbar">
+    <select id="source" aria-label="动作源"><option value="local">本地</option><option value="github">GitHub</option></select>
+    <input type="search" id="query" placeholder="动作名、别名或分类" style="padding:7px;border-radius:6px">
+    <span id="status" role="status"></span>
+    <div class="ctrl" id="skelCtrl">
+      <label>骨架</label>
+      <div class="cats" id="skelButtons"></div>
+    </div>
+    <div class="ctrl">
+      <button id="btnPlay" class="active">暂停播放</button>
+    </div>
+    <div class="ctrl">
+      <label>倍率</label>
+      <select id="selScale">
+        <option value="2" selected>2× (128px)</option>
+        <option value="3">3× (192px)</option>
+        <option value="1">1× (64px)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>背景</label>
+      <select id="selBg">
+        <option value="dark" selected>深底 #181C2B</option>
+        <option value="light">浅底 #F0F2F6</option>
+        <option value="checker">透明棋盘格</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>速度</label>
+      <select id="selSpeed">
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1.0×</option>
+        <option value="1.5">1.5×</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label><input type="checkbox" id="chkBaseline" checked /> 脚底参考线</label>
+    </div>
+    <div class="cats" id="catButtons"></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th class="col-info">动作信息</th>
+        <th class="col-anim">实时动画</th>
+        <th>逐帧拆解（点击任意帧可定格）</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+<script>
+const source = document.getElementById("source");
+const query = document.getElementById("query");
+const statusText = document.getElementById("status");
+source.value = location.hash === "#github" ? "github" : "local";
+source.onchange = () => { location.hash = source.value; location.reload(); };
+async function start() {
+const response = await fetch("/api/actions?source=" + source.value);
+const SKELETONS = await response.json();
+if (!response.ok) throw Error(SKELETONS.error);
+query.oninput = () => renderTable();
+
+let activeSkelId = SKELETONS[0].id;
+let CELL_W = SKELETONS[0].cellW;
+let CELL_H = SKELETONS[0].cellH;
+let RENDER_STYLE = SKELETONS[0].renderStyle || "pixel";
+let FOOT_Y = SKELETONS[0].footY || (CELL_H - 2);
+let ACTIONS = SKELETONS[0].actions;
+
+let playing = true;
+let scale = 2;
+let bgMode = "dark";
+let speed = 1.0;
+let showBaseline = true;
+let activeCat = "all";
+
+const stateList = [];
+
+function currentSkeleton() {
+  return SKELETONS.find(s => s.id === activeSkelId) || SKELETONS[0];
+}
+
+function effectiveScale(rawScale) {
+  // Normalize display size so 256px HD cells render comfortably at 128/192px instead of huge 512/768px
+  if (CELL_W >= 128) {
+    return rawScale * (64 / CELL_W);
+  }
+  return rawScale;
+}
+
+function selectSkeleton(id) {
+  activeSkelId = id;
+  const sk = currentSkeleton();
+  CELL_W = sk.cellW;
+  CELL_H = sk.cellH;
+  RENDER_STYLE = sk.renderStyle || "pixel";
+  FOOT_Y = sk.footY || (CELL_H - 2);
+  ACTIONS = sk.actions;
+  activeCat = "all";
+  document.getElementById("skelTitle").textContent = `${sk.id} · ${sk.label}`;
+  buildSkeletonButtons();
+  buildCategories();
+  renderTable();
+}
+
+function buildSkeletonButtons() {
+  const ctrl = document.getElementById("skelCtrl");
+  const wrap = document.getElementById("skelButtons");
+  if (SKELETONS.length <= 1) {
+    ctrl.style.display = "none";
+    return;
+  }
+  ctrl.style.display = "flex";
+  wrap.innerHTML = "";
+  SKELETONS.forEach(sk => {
+    const btn = document.createElement("button");
+    btn.textContent = `${sk.id} (${sk.actions.length})`;
+    btn.title = `${sk.label}`;
+    if (sk.id === activeSkelId) btn.classList.add("active");
+    btn.onclick = () => selectSkeleton(sk.id);
+    wrap.appendChild(btn);
+  });
+}
+
+function applyBgClass(el) {
+  el.classList.remove("bg-checker");
+  if (bgMode === "checker") {
+    el.classList.add("bg-checker");
+  } else if (bgMode === "light") {
+    el.style.backgroundColor = "#f0f2f6";
+  } else {
+    el.style.backgroundColor = "#181c2b";
+  }
+}
+
+function drawFrame(ctx, img, frameIdx, sc) {
+  const dw = Math.round(CELL_W * sc);
+  const dh = Math.round(CELL_H * sc);
+  ctx.clearRect(0, 0, dw, dh);
+  ctx.imageSmoothingEnabled = (RENDER_STYLE === "hd");
+  if (RENDER_STYLE === "hd") ctx.imageSmoothingQuality = "high";
+  if (showBaseline) {
+    ctx.strokeStyle = bgMode === "light" ? "rgba(60, 80, 120, 0.28)" : "rgba(180, 205, 255, 0.25)";
+    ctx.lineWidth = 1;
+    const by = Math.floor((FOOT_Y + 0.5) * sc) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(4, by);
+    ctx.lineTo(dw - 4, by);
+    ctx.stroke();
+  }
+  ctx.drawImage(img, frameIdx * CELL_W, 0, CELL_W, CELL_H, 0, 0, dw, dh);
+}
+
+function buildCategories() {
+  const cats = ["all", ...Array.from(new Set(ACTIONS.map(a => a.category)))];
+  if (!cats.includes(activeCat)) activeCat = "all";
+  const wrap = document.getElementById("catButtons");
+  wrap.innerHTML = "";
+  cats.forEach(c => {
+    const btn = document.createElement("button");
+    btn.textContent = c === "all" ? "全部" : c;
+    if (c === activeCat) btn.classList.add("active");
+    btn.onclick = () => { activeCat = c; buildCategories(); renderTable(); };
+    wrap.appendChild(btn);
+  });
+}
+
+function renderTable() {
+  const tbody = document.getElementById("tbody");
+  tbody.innerHTML = "";
+  stateList.length = 0;
+
+  const needle = query.value.trim().toLowerCase();
+  const list = ACTIONS.filter(a => (activeCat === "all" || a.category === activeCat) &&
+    [a.key,a.label,a.category,a.strip,...a.aliases].join(" ").toLowerCase().includes(needle));
+  const totalFrames = list.reduce((acc, x) => acc + x.frames, 0);
+  const sk = currentSkeleton();
+  document.getElementById("summaryText").textContent =
+    `骨架：${sk.id}（${sk.label}）| 当前展示 ${list.length} 组动作，共 ${totalFrames} 帧（每格 ${CELL_W}×${CELL_H} px 透明 RGBA）`;
+
+  list.forEach(act => {
+    const tr = document.createElement("tr");
+
+    // Col 1: Info
+    const tdInfo = document.createElement("td");
+    tdInfo.className = "col-info";
+    const escape = v => String(v).replaceAll("&","&amp;").replaceAll("<","&lt;");
+    tdInfo.innerHTML = `
+      <div class="act-name">${escape(act.label)}</div>
+      <div class="act-key">${escape(act.key)}</div>
+      <div class="act-path">${escape(act.strip)}</div>
+      <div class="badges">
+        <span class="badge">${escape(act.category)}</span>
+        <span class="badge">${act.frames} 帧</span>
+        <span class="badge">${act.fps} fps</span>
+        ${act.back ? '<span class="badge back">背面红边</span>' : ''}
+      </div>
+    `;
+    tr.appendChild(tdInfo);
+
+    // Col 2: Live animation canvas
+    const tdAnim = document.createElement("td");
+    tdAnim.className = "col-anim";
+    const animBox = document.createElement("div");
+    animBox.className = "anim-box";
+    const animCanvas = document.createElement("canvas");
+    animCanvas.className = "sprite-canvas";
+    const effScale = effectiveScale(scale);
+    animCanvas.style.imageRendering = (RENDER_STYLE === "hd") ? "auto" : "pixelated";
+    animCanvas.width = Math.round(CELL_W * effScale);
+    animCanvas.height = Math.round(CELL_H * effScale);
+    applyBgClass(animCanvas);
+    const animLabel = document.createElement("div");
+    animLabel.className = "frame-idx";
+    animLabel.textContent = `1 / ${act.frames}`;
+    animBox.appendChild(animCanvas);
+    animBox.appendChild(animLabel);
+    tdAnim.appendChild(animBox);
+    tr.appendChild(tdAnim);
+
+    // Col 3: Individual frames
+    const tdFrames = document.createElement("td");
+    const framesWrap = document.createElement("div");
+    framesWrap.className = "frames-wrap";
+    const frameCards = [];
+    const frameCanvases = [];
+    const frameScale = effectiveScale(Math.max(1, scale === 3 ? 2 : scale));
+
+    for (let i = 0; i < act.frames; i++) {
+      const card = document.createElement("div");
+      card.className = "frame-card" + (i === 0 ? " active" : "");
+      const fc = document.createElement("canvas");
+      fc.style.imageRendering = (RENDER_STYLE === "hd") ? "auto" : "pixelated";
+      fc.width = Math.round(CELL_W * frameScale);
+      fc.height = Math.round(CELL_H * frameScale);
+      applyBgClass(fc);
+      const lbl = document.createElement("div");
+      lbl.className = "frame-idx";
+      lbl.textContent = `#${i + 1}`;
+      card.appendChild(fc);
+      card.appendChild(lbl);
+      framesWrap.appendChild(card);
+      frameCards.push(card);
+      frameCanvases.push(fc);
+    }
+    tdFrames.appendChild(framesWrap);
+    tr.appendChild(tdFrames);
+    tbody.appendChild(tr);
+
+    const img = new Image();
+    const st = {
+      act,
+      img,
+      loaded: false,
+      curFrame: 0,
+      lastTick: performance.now(),
+      animCanvas,
+      animCtx: animCanvas.getContext("2d"),
+      animLabel,
+      frameCards,
+      frameCanvases,
+      frameScale,
+    };
+
+    frameCards.forEach((card, idx) => {
+      card.onclick = () => {
+        playing = false;
+        updatePlayBtn();
+        setRowFrame(st, idx);
+      };
+    });
+
+    img.onload = () => {
+      st.loaded = true;
+      for (let i = 0; i < act.frames; i++) {
+        drawFrame(frameCanvases[i].getContext("2d"), img, i, frameScale);
+      }
+      drawFrame(st.animCtx, img, 0, effScale);
+    };
+    img.onerror = () => { tdInfo.append("图片加载失败"); };
+    img.src = act.dataUrl;
+    stateList.push(st);
+  });
+}
+
+function setRowFrame(st, idx) {
+  st.curFrame = idx;
+  if (st.loaded) {
+    drawFrame(st.animCtx, st.img, idx, effectiveScale(scale));
+  }
+  st.animLabel.textContent = `${idx + 1} / ${st.act.frames}`;
+  st.frameCards.forEach((c, i) => c.classList.toggle("active", i === idx));
+}
+
+function updatePlayBtn() {
+  const btn = document.getElementById("btnPlay");
+  btn.textContent = playing ? "暂停播放" : "继续播放";
+  btn.classList.toggle("active", playing);
+}
+
+function loop(now) {
+  if (playing) {
+    for (const st of stateList) {
+      if (!st.loaded || st.act.frames <= 1) continue;
+      const interval = 1000 / Math.max(0.5, st.act.fps * speed);
+      if (now - st.lastTick >= interval) {
+        st.lastTick = now;
+        setRowFrame(st, (st.curFrame + 1) % st.act.frames);
+      }
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+document.getElementById("btnPlay").onclick = () => { playing = !playing; updatePlayBtn(); };
+document.getElementById("selScale").onchange = (e) => { scale = Number(e.target.value); renderTable(); };
+document.getElementById("selBg").onchange = (e) => { bgMode = e.target.value; renderTable(); };
+document.getElementById("selSpeed").onchange = (e) => { speed = Number(e.target.value); };
+document.getElementById("chkBaseline").onchange = (e) => { showBaseline = e.target.checked; renderTable(); };
+
+selectSkeleton(SKELETONS[0].id);
+requestAnimationFrame(loop);
+}
+start().catch(e => { statusText.textContent = location.protocol === "file:" ? "请运行 python3 scripts/serve.py" : e.message; });
+</script>
+</body>
+</html>
