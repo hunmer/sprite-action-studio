@@ -34,10 +34,12 @@ import collections
 import hashlib
 import json
 import math
+import random
 import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 from typing import Any
 
@@ -1190,11 +1192,13 @@ def build_new_action_prompt(
     style: str,
     has_pose_ref: bool = False,
     skeleton_style_desc: str = "",
+    loop: bool = False,
+    independent_rows: bool = False,
 ) -> str:
     style_text = skeleton_style_desc if (style == "semantic" and skeleton_style_desc) else STYLE_PROMPTS.get(style, STYLE_PROMPTS["semantic"])
     empty_cnt = cols * rows - n_frames
     empty_rule = (
-        f"网格末尾最后 {empty_cnt} 个空白格必须保持 100% 纯白留空，严禁画多余人物。"
+        f"网格末尾最后 {empty_cnt} 个空白格必须保持 100% 完全透明留空（Alpha=0），严禁画多余人物。"
         if empty_cnt > 0
         else f"全部 {n_frames} 个格子均填满连续帧，严禁漏画、重叠或错位。"
     )
@@ -1221,6 +1225,8 @@ def build_new_action_prompt(
             f"- 严格沿用 {{{{REF_NODE}}}} 的骨架比例、人物身高、头部直径、四肢粗细与 6 色语义平涂色块"
             f"（天蓝头 #66B8FF、亮黄脸 #FFE680、薄荷绿上躯干与双臂 #70D888、粉红双手 #FF77CC、薰衣草紫骨盆双腿 #C288FF、钴蓝双脚 #3D62D6），"
             f"绝对不漏点、无毛发、无衣服、无盔甲、无武器、无多余光效或粒子。\n"
+            f"- 侧身/斜向左右肢深浅区分（防交叉换脚混乱）：角色右腿/右脚/右臂/右手保持亮色（#C288FF / #3D62D6 / #70D888 / #FF77CC），"
+            f"角色左腿/左脚/左臂/左手使用同色系深一档（#8F57CC / #223C8E / #489E5D / #C94698），全程左右肢颜色身份严格恒定不得互换。\n"
             f"- 描边规范：{outline_rule}。"
         )
     else:
@@ -1229,21 +1235,345 @@ def build_new_action_prompt(
             "- 硬边低分辨率像素画，清晰 1px 深炭黑色闭合外轮廓（#1C1C28）。"
         )
 
+    loop_rule = (
+        f"【首尾闭环循环要求（必须严格遵守）】\n"
+        f"- 本动作是无缝循环动画：最后一格（帧 {n_frames}）必须与第 1 格（帧 1）的姿态、朝向、四肢位置、头部与脚底位置 100% 完全一致（两格可直接重叠），确保播放时首尾无缝衔接循环。\n"
+        if loop
+        else ""
+    )
+    sequence = f"{n_frames} 帧连续动作序列"
+    order = f"共 {n_frames} 帧，按从左到右、从上到下顺序连续播放"
+    if independent_rows:
+        sequence = f"{rows} 组独立动作"
+        order = f"每行 {cols} 帧，行内从左到右连续播放，各行互相独立"
     return (
         f"参考 {{{{REF_NODE}}}} 中的【{style_text}】像素画风、骨架头身比、身高与像素颗粒大小，"
-        f"全新绘制一组 {cols}列×{rows}行 隐形等距网格的 {n_frames} 帧连续动作序列精灵表（动作名：{action_name} / {label}）。\n"
+        f"全新绘制一组 {cols}列×{rows}行 隐形等距网格的 {sequence}精灵表（动作名：{action_name} / {label}）。\n"
         f"{pose_rule}"
-        f"【新动作内容（共 {n_frames} 帧，按从左到右、从上到下顺序连续播放）】\n"
+        f"{loop_rule}"
+        f"【新动作内容（{order}）】\n"
         f"- {desc}\n"
         f"- 朝向约束：{facing_rule}。\n"
         "【与参考素体骨架 100% 统一】\n"
         f"{body_rule}\n"
         "- 每一帧人物居中对齐在各自隐形网格内，脚底基线高度前后帧严格一致（除非跳跃/倒地），四周保留充足纯白留白。\n"
         f"- {empty_rule}\n"
-        "【硬边复古像素与纯净背景】\n"
+        "【硬边复古像素与透明背景】\n"
         "- 纯平填色无渐变、无抗锯齿模糊、无地面阴影。\n"
-        "- 100% 均匀纯白色背景（#FFFFFF），严禁画网格线、边框、数字编号或文字。"
+        "- 必须输出原生透明背景 RGBA PNG（背景 Alpha=0 完全透明），严禁纯白背景、棋盘格伪透明、网格线、边框、数字编号或文字。"
     )
+
+
+def measure_loop_closure(first_cell: np.ndarray, last_cell: np.ndarray) -> dict[str, Any]:
+    """Compare first and last 1x RGBA cells for seamless loop closure."""
+    a0 = first_cell[:, :, 3] >= 128
+    a1 = last_cell[:, :, 3] >= 128
+    union = a0 | a1
+    union_n = int(union.sum())
+    if union_n == 0:
+        return {"ok": True, "iou": 1.0, "color_match": 1.0, "diff_px": 0, "union_px": 0}
+    inter_n = int((a0 & a1).sum())
+    iou = inter_n / float(union_n)
+    rgb_diff = np.abs(first_cell[:, :, :3].astype(np.int16) - last_cell[:, :, :3].astype(np.int16)).max(axis=2)
+    same_px = (a0 & a1) & (rgb_diff <= 24)
+    color_match = int(same_px.sum()) / float(union_n)
+    diff_px = union_n - int(same_px.sum())
+    return {
+        "ok": iou >= 0.90 and color_match >= 0.85,
+        "iou": round(iou, 4),
+        "color_match": round(color_match, 4),
+        "diff_px": diff_px,
+        "union_px": union_n,
+    }
+
+
+def build_loop_anchor_plate(
+    first_cell: np.ndarray,
+    cols: int,
+    rows: int,
+    n_frames: int,
+    cell_w: int,
+    cell_h: int,
+    out_path: str,
+    is_hd: bool = False,
+) -> str:
+    """Place generated F1 into both slot 0 (F1) and slot n_frames-1 (F_last), leaving middle slots transparent."""
+    up = 2 if is_hd else 4
+    resample = Image.Resampling.LANCZOS if is_hd else Image.Resampling.NEAREST
+    plate = Image.new("RGBA", (cols * cell_w * up, rows * cell_h * up), (0, 0, 0, 0))
+    f1_im = Image.fromarray(first_cell, "RGBA").resize((cell_w * up, cell_h * up), resample)
+    for slot in (0, n_frames - 1):
+        r, c = divmod(slot, cols)
+        plate.paste(f1_im, (c * cell_w * up, r * cell_h * up), f1_im)
+    plate.save(out_path)
+    return out_path
+
+
+def _is_outline_pixel(rgb: np.ndarray) -> bool:
+    """Return True if RGB pixel is black/dark-gray or bright-red/dark-red outline rather than a semantic fill."""
+    r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+    if r < 68 and g < 68 and b < 68:
+        return True
+    if r > 130 and g < 70 and b < 70:
+        return True
+    return False
+
+
+def render_semantic_contour_cell(cell_rgba: np.ndarray) -> np.ndarray:
+    """Convert a solid semantic mannequin cell into a color-coded outer-contour + seam wireframe (no solid fills).
+
+    Each boundary pixel inherits the nearest interior semantic body-region color
+    (sky-blue head, yellow face, mint torso/arm, pink hand, lavender leg, cobalt foot)
+    so AI models follow limb topology & pose without leaking cross-skeleton body proportions.
+    """
+    h, w, _ = cell_rgba.shape
+    alpha = cell_rgba[:, :, 3] >= 128
+    rgb = cell_rgba[:, :, :3].astype(np.int16)
+
+    # Outer silhouette boundary (opaque pixel touching transparent background)
+    pad = np.pad(alpha, 1, mode="constant", constant_values=False)
+    outer = alpha & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
+
+    # Internal limb/part boundary (color jump between adjacent opaque pixels)
+    d_up = np.zeros_like(alpha)
+    d_left = np.zeros_like(alpha)
+    d_up[1:, :] = alpha[1:, :] & alpha[:-1, :] & (np.abs(rgb[1:, :] - rgb[:-1, :]).max(axis=2) > 45)
+    d_left[:, 1:] = alpha[:, 1:] & alpha[:, :-1] & (np.abs(rgb[:, 1:] - rgb[:, :-1]).max(axis=2) > 45)
+    edges = outer | d_up | d_left
+
+    # Precompute non-outline semantic interior pixels to color each edge pixel by its body part
+    fill_ys, fill_xs = [], []
+    fill_rgbs = []
+    for y in range(h):
+        for x in range(w):
+            if alpha[y, x] and not _is_outline_pixel(rgb[y, x]):
+                fill_ys.append(y)
+                fill_xs.append(x)
+                fill_rgbs.append(cell_rgba[y, x, :3])
+
+    out = np.zeros((h, w, 4), dtype=np.uint8)
+    if not fill_ys:
+        out[outer] = [74, 74, 74, 255]
+        return out
+
+    f_ys = np.array(fill_ys, dtype=np.int32)
+    f_xs = np.array(fill_xs, dtype=np.int32)
+    f_cols = np.array(fill_rgbs, dtype=np.uint8)
+
+    e_ys, e_xs = np.where(edges)
+    for y, x in zip(e_ys, e_xs):
+        dists = (f_ys - y) ** 2 + (f_xs - x) ** 2
+        idx = int(np.argmin(dists))
+        if dists[idx] <= 25:  # within 5px
+            out[y, x, :3] = f_cols[idx]
+            out[y, x, 3] = 255 if outer[y, x] else 200
+        else:
+            out[y, x] = [90, 90, 90, 220]
+    return out
+
+
+def find_same_action_pose_ref(
+    action_name: str,
+    target_preset_id: str,
+    target_preset: dict[str, Any],
+    cols: int,
+    rows: int,
+    n_frames: int,
+    out_dir: str,
+) -> tuple[str, str]:
+    """Search all other skeletons (bundled + local action library) for the same action to use as a pose template.
+
+    Returns (pose_ref_plate_path, source_desc) or ("", "") if none found.
+    """
+    if not os.path.isdir(PRESETS_DIR):
+        return "", ""
+    target_cw = int(target_preset["grid"]["cell_width"])
+    target_is_hd = target_preset.get("render_style") == "hd" or target_cw >= 128
+    try:
+        lib_index, _ = library.read_index("local")
+    except Exception:
+        lib_index = {}
+
+    candidates: list[tuple[tuple[int, int, int], str, str, dict[str, Any], dict[str, Any]]] = []
+    for fn in sorted(os.listdir(PRESETS_DIR)):
+        if not fn.endswith(".json"):
+            continue
+        pid = fn[:-5]
+        if pid == target_preset_id:
+            continue
+        try:
+            with open(os.path.join(PRESETS_DIR, fn), "r", encoding="utf-8") as f:
+                pdata = json.load(f)
+            if "actions" not in pdata or "grid" not in pdata:
+                continue
+            pdata = library.merge(pdata, pid, lib_index)
+        except Exception:
+            continue
+        actions = pdata.get("actions") or {}
+        aliases = pdata.get("aliases") or {}
+        matched_key = action_name if action_name in actions else aliases.get(action_name, "")
+        if not matched_key or matched_key not in actions:
+            continue
+        ainfo = actions[matched_key]
+        strips_dir = os.path.join(resolve_skill_path(pdata.get("bundled_cache", f"resources/{pid}")), "strips")
+        strip_path = resolve_strip_path(strips_dir, matched_key, ainfo)
+        if not os.path.exists(strip_path):
+            continue
+        src_cw = int(pdata["grid"]["cell_width"])
+        src_is_hd = pdata.get("render_style") == "hd" or src_cw >= 128
+        src_frames = int(ainfo.get("frame_count") or len(ainfo.get("frames") or []) or 1)
+        # Prefer: same render style > exact/closer frame count > bundled/deterministic skeleton id
+        score = (
+            0 if src_is_hd == target_is_hd else 1,
+            abs(src_frames - n_frames),
+            0 if matched_key == action_name else 1,
+        )
+        candidates.append((score, pid, strip_path, pdata, ainfo))
+
+    if not candidates:
+        return "", ""
+
+    candidates.sort(key=lambda x: (x[0], x[1]))
+    _, src_pid, src_strip_path, src_pdata, _ = candidates[0]
+    src_cw = int(src_pdata["grid"]["cell_width"])
+    src_ch = int(src_pdata["grid"]["cell_height"])
+    src_is_hd = src_pdata.get("render_style") == "hd" or src_cw >= 128
+    src_im = Image.open(src_strip_path).convert("RGBA")
+    src_n = max(1, src_im.size[0] // src_cw)
+
+    # Render a clean COLOR-CODED OUTER CONTOUR wireframe plate matching cols x rows
+    # (no solid fills -> prevents cross-skeleton body/bobblehead leakage while preserving part identity)
+    up = 2 if src_is_hd else 4
+    resample = Image.Resampling.LANCZOS if src_is_hd else Image.Resampling.NEAREST
+    plate = Image.new("RGBA", (cols * src_cw * up, rows * src_ch * up), (0, 0, 0, 0))
+    for slot in range(min(n_frames, cols * rows)):
+        src_idx = int(round(slot * (src_n - 1) / max(1, n_frames - 1))) if n_frames > 1 and src_n > 1 else min(slot, src_n - 1)
+        raw_cell = np.array(src_im.crop((src_idx * src_cw, 0, (src_idx + 1) * src_cw, src_ch)))
+        contour_cell = render_semantic_contour_cell(raw_cell)
+        cell = Image.fromarray(contour_cell, "RGBA").resize((src_cw * up, src_ch * up), resample)
+        r, c = divmod(slot, cols)
+        plate.paste(cell, (c * src_cw * up, r * src_ch * up), cell)
+
+    pose_plate_path = os.path.join(out_dir, f"{action_name}_pose_ref_auto.png")
+    plate.save(pose_plate_path)
+    return pose_plate_path, f"{src_pid}:{src_strip_path} ({src_n}f -> {n_frames}f, semantic-contour)"
+
+
+def action_variations(args: argparse.Namespace, count: int, *, per_row: bool = False) -> list[str]:
+    # Shuffle without replacement so a short batch explores distinct motions.
+    directions = [
+        "短促蓄力，动作紧凑，迅速回到起势",
+        "延长准备阶段，重心压低，爆发后缓慢收势",
+        "以躯干扭转带动四肢，强调连贯的大弧线和惯性",
+        "以重心前移带动动作，在关键姿势短暂停顿后回稳",
+    ]
+    if args.name == "throw":
+        directions = [
+            "过肩投掷，抬膝蓄力，跨步落地，肘先行，投掷手越过头顶释放",
+            "侧身投掷，降低重心，转髋带动投掷手从身后沿肩高横弧甩出",
+            "快速短投，小幅后拉，肘部折叠，前臂从耳侧向前弹出，迅速回收",
+            "低手投掷，屈膝摆臂后拉，手从髋侧向前上方抛出，身体顺势伸展",
+        ]
+    result = []
+    while len(result) < count:
+        emphasis = random.choice(["突出重心转移", "突出动作末端的惯性", "突出预备姿势的剪影", "突出速度变化"])
+        random.shuffle(directions)
+        for motion in directions:
+            if len(result) == count:
+                break
+            if per_row:
+                result.append(f"{motion}，{emphasis}")
+                continue
+            result.append(f"{args.desc}\n- 候选 {len(result)+1:02d} 的动作设计：{motion}，{emphasis}。"
+                          "以原动作要求为准，整张表只演绎这一种动作。固定镜头、朝向、头部直径、肢体粗细和单层描边，"
+                          "变化来自姿态和节奏，不缩放人物，不绘制编号。")
+    return result
+
+
+def save_variant_comparison(args: argparse.Namespace, count: int) -> None:
+    strips = []
+    for i in range(1, count + 1):
+        path = os.path.join(args.out_dir, f"v{i:02d}", args.name + ".png")
+        with Image.open(path) as strip:
+            strips.append(strip.convert("RGBA"))
+    _, preset = load_preset(args.preset)
+    w, h = (int(preset["grid"][key]) for key in ("cell_width", "cell_height"))
+    scale = max(1, 256 // max(w, h))
+    cols = min(4, count)
+    frames = []
+    for t in range(max(strip.width for strip in strips) // w):
+        frame = Image.new("RGB", (cols*w*scale, math.ceil(count/cols)*h*scale), (30, 36, 52))
+        for i, strip in enumerate(strips):
+            x, y = i % cols * w * scale, i // cols * h * scale
+            # A loop may have had its duplicate closing pose trimmed.
+            left = (t*w) % strip.width
+            tile = strip.crop((left, 0, left+w, h)).resize((w*scale, h*scale), Image.NEAREST)
+            frame.paste(tile, (x, y), tile)
+            badge = Image.new("RGB", (26, 14), (48, 59, 80))
+            ImageDraw.Draw(badge).text((3, 1), f"V{i+1:02d}", fill="white")
+            frame.paste(badge.resize((52, 28), Image.NEAREST), (x+8, y+8))
+        frames.append(frame)
+    path = os.path.join(args.out_dir, "compare.gif")
+    frames[0].save(path, save_all=True, append_images=frames[1:], loop=0,
+                   duration=round(1000 / max(1, args.fps)), disposal=1)
+    print(f"[review] {path}")
+
+
+def row_actions(args: argparse.Namespace) -> None:
+    """Generate one sheet, then reuse the normal staging splitter for each row."""
+    os.makedirs(args.out_dir, exist_ok=True)
+    plan = os.path.join(args.out_dir, "rows.json")
+    if args.repostprocess:
+        with open(plan, encoding="utf-8") as f:
+            data = json.load(f)
+        descriptions = data["descriptions"]
+        if len(descriptions) != args.rows or data["frames"] != args.frames:
+            raise ValueError("--rows and --frames must match rows.json")
+    else:
+        descriptions = args.row_desc or action_variations(args, args.rows, per_row=True)
+        with open(plan, "w", encoding="utf-8") as f:
+            json.dump(dict(frames=args.frames, descriptions=descriptions), f, ensure_ascii=False, indent=2)
+    options = vars(args).copy()
+    options.update(
+        frames=args.frames * args.rows, grid=f"{args.frames}x{args.rows}",
+        no_auto_pose_ref=True, row_descriptions=descriptions,
+        split=",".join(f"v{i+1:02d}:{args.frames}" for i in range(args.rows)),
+        desc=(f"{args.desc}\n每一行独立演绎一个完整动作，每行从左到右恰好 {args.frames} 帧，"
+              "每行重新起势，收势必须在本行结束。参考图仅约束网格、外观、比例与单层描边，"
+              "各行姿态和发力轨迹必须明显不同。严禁跨行续画、换行折叠或增减列数。\n"
+              + "\n".join(f"第 {i+1} 行：{desc}" for i, desc in enumerate(descriptions))),
+    )
+    cmd_new_action(argparse.Namespace(**options))
+    if not args.dry_run:
+        save_variant_comparison(args, args.rows)
+
+
+def repeated_actions(args: argparse.Namespace) -> None:
+    os.makedirs(args.out_dir, exist_ok=True)
+    if args.rows > 1:
+        for i in range(1, args.repeat + 1):
+            options = vars(args).copy()
+            options.update(repeat=1, variant=i, out_dir=os.path.join(args.out_dir, f"sheet{i:02d}"))
+            row_actions(argparse.Namespace(**options))
+        return
+    plan = os.path.join(args.out_dir, "variations.json")
+    if args.repostprocess:
+        with open(plan, encoding="utf-8") as f:
+            descriptions = json.load(f)
+        if len(descriptions) != args.repeat:
+            raise ValueError("--repeat must match variations.json")
+    else:
+        descriptions = action_variations(args, args.repeat)
+        with open(plan, "w", encoding="utf-8") as f:
+            json.dump(descriptions, f, ensure_ascii=False, indent=2)
+    for index, desc in enumerate(descriptions, 1):
+        options = vars(args).copy()
+        options.update(desc=desc, repeat=1, variant=index, no_auto_pose_ref=True,
+                       out_dir=os.path.join(args.out_dir, f"v{index:02d}"))
+        print(f"[variant {index}/{args.repeat}] {options['out_dir']}", flush=True)
+        cmd_new_action(argparse.Namespace(**options))
+    if not args.dry_run and not args.split:
+        save_variant_comparison(args, args.repeat)
 
 
 def cmd_new_action(args: argparse.Namespace) -> None:
@@ -1294,7 +1624,14 @@ def cmd_new_action(args: argparse.Namespace) -> None:
     # Render a clean 4x reference plate matching cols x rows (multi-row if comma-separated strips given)
     up = 4
     ref_plate = Image.new("RGB", (cols * cell_w * up, rows * cell_h * up), (255, 255, 255))
-    if len(ref_strips_cells) > 1:
+    if getattr(args, "row_descriptions", None):
+        ratio = "auto"
+        for r in range(rows):
+            samples = ref_strips_cells[r % len(ref_strips_cells)]
+            for c in range(cols):
+                tile = Image.fromarray(samples[c % len(samples)]).resize((cell_w * up, cell_h * up), Image.NEAREST)
+                ref_plate.paste(tile, (c * cell_w * up, r * cell_h * up), tile)
+    elif len(ref_strips_cells) > 1:
         for r_idx, strip_cells in enumerate(ref_strips_cells[:rows]):
             for c_idx, arr in enumerate(strip_cells[:cols]):
                 c_im = Image.fromarray(arr, "RGBA").resize((cell_w * up, cell_h * up), Image.NEAREST)
@@ -1308,31 +1645,47 @@ def cmd_new_action(args: argparse.Namespace) -> None:
     ref_plate.save(ref_plate_path)
 
     label = args.label or args.name
+    pose_ref_path = args.pose_ref
+    auto_pose_src = ""
+    if not pose_ref_path and not getattr(args, "no_auto_pose_ref", False):
+        pose_ref_path, auto_pose_src = find_same_action_pose_ref(
+            args.name, args.preset, preset, cols, rows, args.frames, args.out_dir
+        )
+        if auto_pose_src:
+            print(f"[auto-pose-ref] Found same action template: {auto_pose_src} -> {pose_ref_path}", flush=True)
+        else:
+            print(f"[auto-pose-ref] No existing '{args.name}' found in other skeletons; using self ref plate + prompt.", flush=True)
+
+    loop_enabled = bool(getattr(args, "loop", False))
     prompt = build_new_action_prompt(
         args.name, label, args.desc, args.frames, cols, rows, args.facing, args.style,
-        has_pose_ref=bool(args.pose_ref),
+        has_pose_ref=bool(pose_ref_path),
         skeleton_style_desc=str(preset.get("style_desc") or ""),
+        loop=loop_enabled,
+        independent_rows=bool(getattr(args, "row_descriptions", None)),
     )
 
-    if args.dry_run:
+    if args.dry_run or ((getattr(args, "variant", 0) or getattr(args, "row_descriptions", None)) and not args.repostprocess):
         prompt_path = os.path.join(args.out_dir, f"{args.name}_prompt.txt")
         with open(prompt_path, "w", encoding="utf-8") as f:
             f.write(prompt + "\n")
+    if args.dry_run:
         print(f"[dry-run] prompt: {prompt_path}")
         print(f"[dry-run] new-action '{args.name}' ({args.frames} frames -> {cols}x{rows} grid, ratio={ratio})")
         print(f"[dry-run] ref plate: {ref_plate_path}")
-        if args.pose_ref:
-            print(f"[dry-run] pose ref : {args.pose_ref}")
+        if pose_ref_path:
+            print(f"[dry-run] pose ref : {pose_ref_path}" + (f" (auto: {auto_pose_src})" if auto_pose_src else ""))
         print(prompt)
         return
 
     raw_path = os.path.join(args.out_dir, f"{args.name}_raw.png")
     libtv_info: dict[str, Any] = {}
     if not args.repostprocess:
-        tag = hashlib.sha1(f"{args.name}:{args.desc}:{args.frames}:{args.facing}:{args.pose_ref}".encode("utf-8")).hexdigest()[:6]
+        tag = hashlib.sha1(f"{args.name}:{args.desc}:{args.frames}:{args.facing}:{pose_ref_path}".encode("utf-8")).hexdigest()[:6]
         node_name = f"new_act_{args.name}_{cols}x{rows}_{tag}"
         libtv_info = generate_via_libtv(
             ref_img_path=ref_plate_path,
+            slot_y=40 + 650 * (getattr(args, "variant", 1) - 1),
             node_name=node_name,
             prompt=prompt,
             ratio=ratio,
@@ -1340,15 +1693,22 @@ def cmd_new_action(args: argparse.Namespace) -> None:
             thinking=args.thinking,
             group_name=args.group,
             raw_out_path=raw_path,
-            pose_ref_path=args.pose_ref,
+            pose_ref_path=pose_ref_path,
         )
     elif not os.path.exists(raw_path):
         raise FileNotFoundError(f"--repostprocess requested but missing {raw_path}")
 
-    # Recover 1x RGBA cells
-    raw_arr = np.array(Image.open(raw_path).convert("RGB"))
+    # Recover 1x RGBA cells (preserve native alpha if present; otherwise flood-fill + enclosed white-hole keying)
+    raw_im = Image.open(raw_path).convert("RGBA")
+    raw_rgba = np.array(raw_im)
+    raw_arr = raw_rgba[:, :, :3]
     H, W, _ = raw_arr.shape
-    fg_hi = flood_bg_mask(raw_arr, thresh=args.white_thresh)
+    alpha_ch = raw_rgba[:, :, 3]
+    if int((alpha_ch < 200).sum()) > int(H * W * 0.05):
+        fg_hi = alpha_ch >= 128
+    else:
+        not_white = ~((raw_arr[:, :, 0] >= args.white_thresh) & (raw_arr[:, :, 1] >= args.white_thresh) & (raw_arr[:, :, 2] >= args.white_thresh))
+        fg_hi = flood_bg_mask(raw_arr, thresh=args.white_thresh) & not_white
     step_y = H / float(rows * cell_h)
     step_x = W / float(cols * cell_w)
 
@@ -1363,6 +1723,79 @@ def cmd_new_action(args: argparse.Namespace) -> None:
 
     if ref_palette is not None and not args.no_match_palette:
         cells = quantize_to_palette(cells, ref_palette)
+
+    loop_report: dict[str, Any] = {}
+    if loop_enabled and args.frames >= 2:
+        loop_report = measure_loop_closure(cells[0], cells[args.frames - 1])
+        print(
+            f"[loop-check] Initial F1 vs F{args.frames}: ok={loop_report['ok']} "
+            f"iou={loop_report['iou']} color_match={loop_report['color_match']} "
+            f"diff_px={loop_report['diff_px']}/{loop_report['union_px']}",
+            flush=True,
+        )
+        if not loop_report["ok"] and not args.repostprocess:
+            is_hd = preset.get("render_style") == "hd" or cell_w >= 128
+            anchor_path = os.path.join(args.out_dir, f"{args.name}_loop_anchor.png")
+            build_loop_anchor_plate(cells[0], cols, rows, args.frames, cell_w, cell_h, anchor_path, is_hd=is_hd)
+            infill_raw_path = os.path.join(args.out_dir, f"{args.name}_loop_infill_raw.png")
+            infill_prompt = (
+                f"严格保持 {{{{REF_NODE}}}} 中第 1 格（帧 1）和最后一格（帧 {args.frames}）的素体角色 100% 原样不变（位置、比例、颜色、描边完全锁死），"
+                f"仅在中间的完全透明空白格位（帧 2 至帧 {args.frames - 1}）中按从左到右、从上到下的顺序补全连续平滑的动作过渡帧，"
+                f"使整组 {cols}列×{rows}行 网格的 {args.frames} 帧动画从帧 1 自然过渡并精准无缝闭环衔接回帧 {args.frames}。\n"
+                + ("参考 {{POSE_NODE}} 的动作节奏与朝向，但角色外观与比例严格以 {{REF_NODE}} 为准。\n" if pose_ref_path else "")
+                + f"动作说明：{args.desc}\n"
+                + "必须输出原生透明背景 RGBA PNG（背景 Alpha=0 完全透明），严禁纯白背景、棋盘格伪透明、网格线、边框、数字编号或文字。"
+            )
+            infill_prompt_path = os.path.join(args.out_dir, f"{args.name}_loop_infill_prompt.txt")
+            with open(infill_prompt_path, "w", encoding="utf-8") as f:
+                f.write(infill_prompt + "\n")
+            print(f"[loop-infill] F1 != F{args.frames}; running infill with anchor {anchor_path}", flush=True)
+            infill_tag = hashlib.sha1(f"infill:{args.name}:{time.time()}".encode("utf-8")).hexdigest()[:6]
+            infill_libtv = generate_via_libtv(
+                ref_img_path=anchor_path,
+                node_name=f"loop_infill_{args.name}_{infill_tag}",
+                prompt=infill_prompt,
+                ratio=ratio,
+                resolution=args.resolution,
+                thinking=args.thinking,
+                group_name=args.group,
+                raw_out_path=infill_raw_path,
+                pose_ref_path=pose_ref_path,
+                slot_y=360,
+            )
+            inf_im = Image.open(infill_raw_path).convert("RGBA")
+            inf_rgba = np.array(inf_im)
+            inf_rgb = inf_rgba[:, :, :3]
+            iH, iW, _ = inf_rgb.shape
+            i_alpha = inf_rgba[:, :, 3]
+            if int((i_alpha < 200).sum()) > int(iH * iW * 0.05):
+                inf_fg = i_alpha >= 128
+            else:
+                i_nw = ~((inf_rgb[:, :, 0] >= args.white_thresh) & (inf_rgb[:, :, 1] >= args.white_thresh) & (inf_rgb[:, :, 2] >= args.white_thresh))
+                inf_fg = flood_bg_mask(inf_rgb, thresh=args.white_thresh) & i_nw
+            istep_y = iH / float(rows * cell_h)
+            istep_x = iW / float(cols * cell_w)
+            new_cells: dict[int, np.ndarray] = {}
+            for slot in range(args.frames):
+                r, c = divmod(slot, cols)
+                c1x = sample_cell_1x(inf_rgb, inf_fg, r, c, cell_w, cell_h, istep_y, istep_x)
+                c1x = clean_cell_1x(c1x, min_blob=8)
+                if args.max_snap > 0:
+                    c1x = snap_cell_to_anchor(c1x, target_foot_y, target_cx, max_snap=args.max_snap)
+                new_cells[slot] = c1x
+            if ref_palette is not None and not args.no_match_palette:
+                new_cells = quantize_to_palette(new_cells, ref_palette)
+            after_report = measure_loop_closure(new_cells[0], new_cells[args.frames - 1])
+            print(
+                f"[loop-check] After infill F1 vs F{args.frames}: ok={after_report['ok']} "
+                f"iou={after_report['iou']} color_match={after_report['color_match']} "
+                f"diff_px={after_report['diff_px']}/{after_report['union_px']}",
+                flush=True,
+            )
+            loop_report = {"initial": loop_report, "infill_triggered": True, "after_infill": after_report, "infill_libtv": infill_libtv}
+            cells = new_cells
+        else:
+            loop_report = {"initial": loop_report, "infill_triggered": False}
 
     # Assemble 1-row x N-col horizontal strip PNG (or split into multiple staged actions if --split is provided)
     if args.split:
@@ -1379,6 +1812,8 @@ def cmd_new_action(args: argparse.Namespace) -> None:
             sangle = parts[5].strip() if len(parts) > 5 and parts[5] else ""
 
             sub_dir = os.path.join(args.out_dir, sname)
+            if getattr(args, "row_descriptions", None):
+                sname, slabel = args.name, label
             os.makedirs(sub_dir, exist_ok=True)
             s_strip = Image.new("RGBA", (sframes * cell_w, cell_h), (0, 0, 0, 0))
             for i in range(sframes):
@@ -1415,14 +1850,32 @@ def cmd_new_action(args: argparse.Namespace) -> None:
                 "qa_dark": os.path.basename(s_qa_d),
                 "libtv": libtv_info,
             }
+            if getattr(args, "row_descriptions", None):
+                s_meta["desc"] = args.row_descriptions[len(sub_outputs)]
+                s_meta["back"] = args.facing == "back"
             with open(os.path.join(sub_dir, "staging_action.json"), "w", encoding="utf-8") as f:
                 json.dump(s_meta, f, ensure_ascii=False, indent=2)
             sub_outputs.append((sname, sub_dir, s_strip_path, s_gif_l, s_qa_l))
             print(f"[split] {sname:14s}: {sframes}f @ {sfps}fps -> {s_strip_path} | {s_gif_l}", flush=True)
         return
 
-    strip_im = Image.new("RGBA", (args.frames * cell_w, cell_h), (0, 0, 0, 0))
-    for i in range(args.frames):
+    export_frames = args.frames
+    if loop_enabled and export_frames >= 3:
+        final_closure = loop_report.get("after_infill") if loop_report.get("infill_triggered") else loop_report.get("initial")
+        if final_closure and final_closure.get("ok"):
+            export_frames = args.frames - 1
+            loop_report["trimmed_last_frame"] = True
+            loop_report["original_frame_count"] = args.frames
+            loop_report["exported_frame_count"] = export_frames
+            print(
+                f"[loop-trim] Dropped duplicate F{args.frames}; exporting {export_frames}-frame seamless loop.",
+                flush=True,
+            )
+        else:
+            loop_report["trimmed_last_frame"] = False
+
+    strip_im = Image.new("RGBA", (export_frames * cell_w, cell_h), (0, 0, 0, 0))
+    for i in range(export_frames):
         strip_im.paste(Image.fromarray(cells[i], "RGBA"), (i * cell_w, 0))
     strip_path = os.path.join(args.out_dir, f"{args.name}.png")
     strip_im.save(strip_path)
@@ -1443,7 +1896,7 @@ def cmd_new_action(args: argparse.Namespace) -> None:
         "label": label,
         "skeleton": args.preset,
         "preset": args.preset,
-        "frame_count": args.frames,
+        "frame_count": export_frames,
         "fps": args.fps,
         "facing": args.facing,
         "back": args.facing == "back",
@@ -1454,7 +1907,9 @@ def cmd_new_action(args: argparse.Namespace) -> None:
         "gif_dark": os.path.basename(gif_dark),
         "qa_light": os.path.basename(qa_light),
         "qa_dark": os.path.basename(qa_dark),
+        "loop": bool(loop_enabled),
         "libtv": libtv_info,
+        **({"loop_info": loop_report} if loop_report else {}),
     }
     meta_path = os.path.join(args.out_dir, "staging_action.json")
     with open(meta_path, "w", encoding="utf-8") as f:
@@ -1513,6 +1968,8 @@ def cmd_commit_action(args: argparse.Namespace) -> None:
     }
     if meta.get("back"):
         entry["back"] = True
+    if meta.get("loop"):
+        entry["loop"] = True
     preset["actions"][action_name] = entry
 
     if args.group:
@@ -2122,12 +2579,17 @@ def main() -> None:
     p_new.add_argument("--skeleton", "--preset", dest="preset", default="64px_3h", metavar="SKELETON", help="Skeleton/preset ID (default: 64px_3h)")
     p_new.add_argument("--name", required=True, help="New action key (snake_case, e.g. cast_spell)")
     p_new.add_argument("--label", default="", help="Chinese/display label (e.g. 施法咏唱)")
+    p_new.add_argument("--rows", type=int, default=1, help="Independent actions per image, one row per take; --frames is per row")
+    p_new.add_argument("--row-desc", action="append", help="Optional motion per row; specify once for each row")
+    p_new.add_argument("--repeat", type=int, default=1, help="Generate N varied takes in v01, v02, ... (default: 1)")
     p_new.add_argument("--frames", type=int, default=6, help="Number of frames for the new action (default: 6)")
     p_new.add_argument("--fps", type=int, default=8, help="Preview GIF & playback FPS (default: 8)")
     p_new.add_argument("--desc", required=True, help="Detailed frame-by-frame motion description")
     p_new.add_argument("--facing", default="left", choices=["front", "left", "right", "back", "auto"], help="Character facing direction (default: left)")
     p_new.add_argument("--ref-action", default="", help="Bundled action strip used as mannequin style reference (default: skeleton's default_ref_action)")
-    p_new.add_argument("--pose-ref", default="", help="Optional motion/pose reference image path (passed alongside mannequin style ref)")
+    p_new.add_argument("--pose-ref", default="", help="Optional motion/pose reference image path (passed alongside mannequin style ref; auto-discovered from other skeletons if omitted)")
+    p_new.add_argument("--no-auto-pose-ref", action="store_true", help="Disable automatic lookup of same-name action templates from other skeletons")
+    p_new.add_argument("--loop", action="store_true", help="Require first and last frames to match for seamless looping; auto-retries via F1/F_last anchor infill if inconsistent")
     p_new.add_argument("--grid", default="", help="Optional explicit grid CxR (e.g. 6x4 for 6-frame row-aligned cycles)")
     p_new.add_argument("--split", default="", help="Auto-split generated frames into multiple staged actions: 'name:frames:fps:label:cat:angle,...'")
     p_new.add_argument("--style", default="semantic", choices=list(STYLE_PROMPTS.keys()), help="Mannequin style (default: semantic)")
@@ -2242,7 +2704,20 @@ def main() -> None:
     elif args.command == "pack":
         cmd_pack(args)
     elif args.command == "new-action":
-        cmd_new_action(args)
+        if args.repeat < 1:
+            ap.error("--repeat must be positive")
+        if args.rows < 1 or args.frames < 1:
+            ap.error("--rows and --frames must be positive")
+        if args.row_desc and (args.rows == 1 or len(args.row_desc) != args.rows):
+            ap.error("supply exactly one --row-desc per row with --rows > 1")
+        if args.rows > 1 and (args.grid or args.split or args.loop):
+            ap.error("--rows sets its own grid and split; --loop infill requires single-action mode")
+        if args.repeat > 1:
+            repeated_actions(args)
+        elif args.rows > 1:
+            row_actions(args)
+        else:
+            cmd_new_action(args)
     elif args.command == "commit-action":
         cmd_commit_action(args)
     elif args.command == "unpack":

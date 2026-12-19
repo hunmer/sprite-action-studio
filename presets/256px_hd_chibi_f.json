@@ -138,5 +138,6 @@
     "attack-90": "attack_left",
     "hurt-90": "hurt",
     "downed-90": "downed"
-  }
+  },
+  "alias_labels": {}
 }

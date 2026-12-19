@@ -109,10 +109,12 @@ def catalog(source, skeleton=None):
             count = int(info.get("frame_count") or len(info.get("frames", [])) or 1)
             rows.append(dict(key=key, label=info.get("label", key), category=strip.split("/")[0],
                              strip=rel, frames=max(1,min(count, 512)), fps=int(info.get("fps",8)),
-                             back=bool(info.get("back")), dataUrl=("/" if bundled else prefix)+quote(rel),
+                             back=bool(info.get("back")), loop=bool(info.get("loop")),
+                             dataUrl=("/" if bundled else prefix)+quote(rel),
                              aliases=[a for a,k in data["aliases"].items() if k == key]))
         result.append(dict(id=pid, label=data.get("label", pid), cellW=w, cellH=h,
                            renderStyle=data.get("render_style", "hd" if w>=128 else "pixel"),
+                           sideFacing="right" if data.get("species_preset") else "left",
                            footY=data.get("foot_y", h-(10 if h>=128 else 2)), actions=rows))
     if not result:
         raise ValueError("找不到骨架")

@@ -11,18 +11,26 @@ if __name__ == "__main__":
     parser.add_argument("--skeleton", "--preset")
     parser.add_argument("--out", type=Path, default=ROOT / "preview_offline.html")
     args = parser.parse_args()
-    template = ROOT / "preview.html"
-    if args.out.resolve() == template:
-        parser.error("preview.html 是服务页面，请另选导出路径")
+    preview = ROOT / "preview"
+    template = preview / "preview.html"
+    stylesheet = preview / "preview.css"
+    script = preview / "preview.js"
+    if args.out.resolve() in (template, stylesheet, script):
+        parser.error("导出路径不能覆盖预览源文件")
     data = catalog("local", args.skeleton)
     for sk in data:
         for row in sk["actions"]:
             root = library() if row["dataUrl"].startswith("/library/") else ROOT
             row["dataUrl"] = "data:image/png;base64," + base64.b64encode((root / row["strip"]).read_bytes()).decode()
-    html = template.read_text()
-    start = html.index("const response = await fetch")
-    end = html.index("query.oninput", start)
+    html = template.read_text(encoding="utf-8")
+    css = stylesheet.read_text(encoding="utf-8")
+    js = script.read_text(encoding="utf-8")
+    start = js.index("const response = await fetch")
+    end = js.index("query.oninput", start)
     payload = json.dumps(data).replace("<", r"\u003c")
+    js = js[:start] + "source.hidden=true;const SKELETONS=" + payload + ";\n" + js[end:]
+    html = html.replace('<link rel="stylesheet" href="/preview/preview.css">', f"<style>\n{css}</style>")
+    html = html.replace('<script src="/preview/preview.js"></script>', f"<script>\n{js}</script>")
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(html[:start] + "source.hidden=true;const SKELETONS=" + payload + ";\n" + html[end:])
+    args.out.write_text(html, encoding="utf-8")
     print(args.out)

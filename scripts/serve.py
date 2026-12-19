@@ -12,8 +12,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         path = unquote(url.path)
-        if path in ("/", "/preview.html"):
-            return self.reply("text/html", (ROOT / "preview.html").read_bytes())
+        if path in ("/", "/preview.html", "/preview/", "/preview/preview.html"):
+            return self.reply("text/html", (ROOT / "preview/preview.html").read_bytes())
+        if path == "/preview/preview.css":
+            return self.reply("text/css", (ROOT / "preview/preview.css").read_bytes())
+        if path == "/preview/preview.js":
+            return self.reply("text/javascript", (ROOT / "preview/preview.js").read_bytes())
         if path == "/api/actions":
             source = parse_qs(url.query).get("source", ["local"])[0]
             try:
@@ -61,5 +65,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.skeleton = args.skeleton
-        print(f"http://127.0.0.1:{server.server_port}/preview.html", flush=True)
+        print(f"http://127.0.0.1:{server.server_port}/preview/preview.html", flush=True)
         server.serve_forever()

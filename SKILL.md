@@ -14,7 +14,7 @@ description: >-
 
 ```bash
 python3 "scripts/serve.py" --port 8765
-# 浏览器打开 http://127.0.0.1:8765/preview.html
+# 浏览器打开 http://127.0.0.1:8765/preview/preview.html
 python3 "scripts/sprite_to_mannequin.py" search "手枪"
 python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --source github
 ```
@@ -29,10 +29,21 @@ python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --sour
 0. **防浪费试跑闸门（Pilot Gate）与工作区隔离**：
    - **工作区隔离**：用户角色成图、中间原图与打包产物一律写入用户当前项目目录（如 `./outputs/<char_id>/` 或 `gen/...`），**禁止直接污染工坊技能源码目录**（仅 `commit-action` / `--register-skeleton` 显式入库时写入扩展库或预设目录）。
    - **Pilot Gate**：批量多向换皮、跨骨架迁移或新角色整表生成前，**必须先锁定角色参考图（`ref1`）+ 1 个基准方向/代表动作**给用户验收；验收通过后再批量生成其余方向或动作，避免一次浪费全部生图额度。
-1. 先查现有动作。列举、打包、拆条、质检、入库、重建预览和处理已有原图都在本地执行，跳过生图工具检查。
+1. 先查现有动作（**同动作参考模板优先**）。列举、打包、拆条、质检、入库、重建预览和处理已有原图都在本地执行，跳过生图工具检查。
+   - **生成新动作前，必须先跨骨架查找是否已有同名或同义动作**（遍历内置 `resources/*/strips/` 与本地/GitHub 扩展库 `sprite-action-library`）：
+     ```bash
+     python3 "scripts/sprite_to_mannequin.py" search "<action_name_or_keyword>"
+     ```
+   - 若其他骨架已存在该动作（例如给 `64px_3h` 生成 `diag_ne_walk` 时，`64px_6h_f` 或 `256px_hd_chibi` 已有成品），**优先按「两行红框填空 + 第 1 列光学尺切片」作为默认跨骨架迁移方案**：
+     1. **两行对齐引导图**（`ratio=21:9`，`cols = 1 + N`）：第 1 行放 `[参考骨架朝向站姿锚点] + [参考序列 N 帧]`；第 2 行放 `[目标骨架同朝向站姿锚点] + [N 个等同于目标锚点 bbox 的红色空框]`，并从目标锚点头顶与脚底画出贯通全行的两条水平红线（**切记先核对参考序列本身朝向一致**，否则会忠实复刻源图的朝向漂移）。
+     2. **填空生成**（`General Image 3`，`2K`，`thinking=HIGH`）：提示词要求保持第 1 行与第 2 行第 1 格 100% 不变，仅在第 2 行红框内按正上方对应帧相位模仿动作、去除所有红框/辅助线，并**强制输出原生透明背景 RGBA PNG（`Alpha=0`）**；背面动作使用红边无脸规范，侧/斜向动作使用左右肢深浅分层。
+     3. **第 1 列光学尺切片与对照验收**：以第 2 行第 1 格目标锚点实测高度作为光学尺缩放比例，统一提取第 2 行第 2..(1+N) 格至目标站高与 `footY`，跑 `check_sequence_order.py` 并生成**参考 vs 结果逐帧并排对照 GIF** 核对动作一致性。
+     - 备选：**单条/无现成同动作时**使用 `new-action --loop`（会自动检索同名动作生成语义分色外轮廓描边线 `*_pose_ref_auto.png`）；**多行批量**使用 `migrate-actions --source-skeleton <源骨架ID> --skeleton <目标骨架ID> --actions <动作名>`。
+   - 仅当所有骨架和动作库都**不存在**该动作时，才退回「本骨架 `*_ref_plate.png` + 逐帧文字描述」直接生成。
 2. 需要生图时优先用用户已指定的方法。未指定时检查 `libtv` 可执行文件，存在时沿用下方默认流程。安装了 CLI 但未绑定画布时可用已有画布，勿将此误判为未安装。
 3. 缺少 CLI 且用户未提供方法时，先准备参考图和提示词，再一次问清「你希望用哪种方式生图？可以提供现有生图工具、命令或 API 的调用方法，也可以自行生成后回传原图。」无需安装 LibTV。已有可用说明时直接复用，不要重复询问。凭证用本机配置或环境变量，不写进提示词。
 4. 按本项目约定选择对应模型，外部服务实际调用时使用该服务支持的模型 ID。用户指定其他模型时遵循其选择。交付时标明实际工具、模型和任何格式差异。
+5. **透明输出硬性要求（不管什么模型）**：所有动作生成提示词都**必须明确要求原生透明背景（`Alpha=0` 真透明 RGBA PNG，严禁纯白背景、棋盘格伪透明、地面阴影或网格线）**。回收后先检查实际 Alpha 通道：若已有原生透明通道则直接保留；仅当模型退回不透明纯白底时才走泛洪 + 闭合白孔抠底兜底。
 
 | LibTV 名称 | 外部生图名称 | 默认用途 |
 |---|---|---|
@@ -113,6 +124,9 @@ python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --sour
 - **Mint Green `#70D888`**: torso & upper arms (neutral SFW, no clothes folds)
 - **Lavender `#C288FF`**: pelvis & cleanly separated legs (no skirt/robe)
 - **Cobalt Blue `#3D62D6`**: feet / ankles
+- **侧身 / 斜向前后肢深浅区分（参考 `nb3-pixel-character-craft` `COL_LEFT` vs `COL_RIGHT`）**：在 `45°` / `90°` / `135°` 等易交叉遮挡的步行/奔跑动作中，采用同色系深浅区分左右肢（避免换脚混乱）：
+  - **右肢（亮色标准语义色）**：右腿 `#C288FF`、右脚 `#3D62D6`、右臂 `#70D888`、右手 `#FF77CC`
+  - **左肢（深色，降明度约 25%–30%）**：左腿 `#8F57CC`、左脚 `#223C8E`、左臂 `#489E5D`、左手 `#C94698`
 - **Outlines**: `1px` Black `#000000` (front/side) vs `1px` Bright Red `#E60000` (back-facing, NO face/eyes)
 - **Code-Drawn Red Bounds (`#E12D2D`)**: Handled by `scripts/red_guide.py` — red boxes strictly match actual character width (Column-0 anchor width on migration sheets; tight sprite width on packed sheets) and never exceed the row's top/bottom horizontal guide lines. All guide lines & red boxes are stripped in output.
 
@@ -223,18 +237,25 @@ Outputs:
 
 ### 3. Add a New Action via `libtv` General Image 3 (Stage + Preview GIF for User Review)
 
-Only invoke `libtv` when the user needs an action that does not exist yet (use `--max-snap 0` for jumping/airborne actions so jump arcs are preserved):
+Only invoke `libtv` when the user needs an action that does not exist yet on the target skeleton (use `--max-snap 0` for jumping/airborne actions so jump arcs are preserved).
+
+`new-action` **automatically searches other skeletons and the local action library** for the same action name (`--name`) to build a **semantic color-coded outer-contour wireframe** pose-reference template (`<name>_pose_ref_auto.png` passed as `{{POSE_NODE}}` — no solid fills, each limb contour keeps its semantic hue to prevent cross-skeleton bobblehead/proportion leakage while keeping part identity clear). Pass `--pose-ref <path>` to override with a specific template, or `--no-auto-pose-ref` to force pure self-style + text generation. Pass **`--loop`** for cyclic actions (walk/run/idle/roll/dance) to emphasize first=last frame closure in the prompt, automatically check `F1 vs F_last` IoU/color match, run an AI infill pass if inconsistent, trim the duplicate last frame (e.g. `6 -> 5` frames), and tag `"loop": true` so Preview shows a green **无缝循环** badge.
 
 ```bash
 python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py new-action \
-  --name cast_spell \
-  --label "施法咏唱" \
+  --skeleton 64px_6h_f \
+  --name diag_se_walk \
+  --label "步行·斜右下" \
   --frames 6 \
   --fps 8 \
-  --facing left \
-  --desc "朝左斜45度双手施法：第1-2帧双手抬起蓄力，第3-4帧双手向前推出释放，第5-6帧手臂收回站稳，纯素体动作无任何光效" \
-  --out-dir gen/mannequin/staging/cast_spell
+  --facing auto \
+  --desc "朝右斜45度放松原地步行6帧..." \
+  --out-dir outputs/wasd-movement/64px_6h_f/diag_se_walk
 ```
+
+单图多动作使用 `new-action --rows N --frames F`，每张图一次请求，N 行各 F 帧。默认随机分配动作设计，也可以传 N 个 `--row-desc` 逐行指定。自动拆行并生成 `compare.gif`。可叠加 `--repeat M` 生成 M 张图，每张有独立的 `sheet01/` 等目录。不要同时传 `--grid`、`--split` 或 `--loop`。
+
+多版候选用 `new-action --repeat N`。默认 1 保持单版流程。N 大于 1 时按随机顺序分配动作设计，串行生成，关闭同名姿势自动匹配，显式 `--pose-ref` 仍有效。每版写入独立的 `v01/` 等目录。先看根目录 `compare.gif`，确认后只将选中的子目录用于入库。搭配 `--split` 时在各版子目录查看拆分动图。用相同参数追加 `--repostprocess` 可按原 `variations.json` 重新处理，无需重新生成。示例见 README。
 
 Outputs in staging (preset is **NOT** modified yet):
 - `cast_spell.png` (1-row × 6-col native `384×64` RGBA strip)
@@ -277,7 +298,21 @@ python .agents/skills/sprite-action-studio/scripts/sprite_to_mannequin.py commit
 
 新动作写入本地扩展库并更新 catalog.json。
 
-### 5. Anchor-Guided Action Migration (`migrate-actions`, Default: `Lib Image 2.6 Pro`)
+### 5. Cross-Skeleton Transfer: Default 2-Row Red-Box Infill + Col-0 Optical Ruler (and Batch `migrate-actions`)
+
+**跨骨架单动作默认推荐方案：「两行红框填空 + 第 1 列光学尺切片」（已验证可实现 `0px` 身高漂移、`0` 大头/体型泄漏、模型自清红框并直出原生透明 RGBA）：**
+- **引导图布局（`2 rows × (1 + N) cols`，推荐 `ratio=21:9`）**：
+  - **第 1 行（参考行，保持不变）**：第 1 格为源骨架同朝向站姿锚点，第 2..`(1+N)` 格为源动作序列 N 帧（**先肉眼确认源动作朝向与步态本身正确**）。
+  - **第 2 行（目标行，红框填空）**：第 1 格为目标骨架同朝向站姿锚点（用灰色竖线与右侧序列分隔），第 2..`(1+N)` 格为 N 个等同于目标锚点 bbox 宽高的 `#E12D2D` 红色空框 + 贯通全行的头顶/脚底双红水平线。
+- **提示词要点（`General Image 3`，`2K`，`thinking=HIGH`）**：
+  - 锁死第 1 行全格与第 2 行第 1 格 100% 不变；仅在第 2 行红框内模仿正上方对应格的动作相位，严格保持目标锚点的头身比/像素颗粒/身高（头顶脚底贴齐双红水平线，摆动肢体可微出左右框）。
+  - 背面动作强制红边 `#E60000` + 无黄脸/无眼睛/无耳朵；侧/斜向动作强制左右肢深浅分层（右肢亮色 `#C288FF/#3D62D6/#70D888/#FF77CC`，左肢深色 `#8F57CC/#223C8E/#489E5D/#C94698`）。
+  - 明确要求去掉所有红框、水平红线与灰分隔线，输出**原生透明背景 RGBA PNG（`Alpha=0`）**。
+- **后处理与验收**：
+  - 按第 2 行水平/垂直投影切出 `1 + N` 个角色，**以第 2 行第 1 格目标锚点实测渲染高度作为光学尺**（`scale = target_h / col0_rendered_h`），将第 2..`(1+N)` 格最近邻（HD 用 Lanczos）缩回 1× 原生格并对齐 `footY`。
+  - 跑 `check_sequence_order.py` 质检门禁，并同步生成**参考 vs 生成逐帧并排对照 GIF**（共享全局调色板 + `disposal=1`）核对动作一致性。
+
+**多行批量迁移备选（`migrate-actions`, Default: `Lib Image 2.6 Pro`）**：
 
 Migrates legacy or external action strips into the current eye-marked semantic Octopath mannequin (`scripts/red_guide.py`):
 - Column 0 of every row holds the facing-matched current semantic Octopath mannequin anchor (`_se_` auto-flips horizontally to match front-right gaze; back actions use the red-outlined `idle-180` anchor);

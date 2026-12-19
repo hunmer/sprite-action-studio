@@ -12,9 +12,9 @@ cd "sprite-action-studio"
 python3 "scripts/serve.py"
 ```
 
-打开 [本地预览](http://127.0.0.1:8765/preview.html)，选择骨架和分类，点击单帧可暂停查看。想试试扩展动作，可直接打开 [GitHub 源](http://127.0.0.1:8765/preview.html#github)，选择 `64px_3h`，搜索「手枪」；也可以在工具栏点击「⬇ 从 GitHub 安装到本地」，把动作库一键下载到本地（有 Git 时浅克隆，没有时自动改用压缩包下载），装好后本地源即可显示扩展动作并用于打包。
+打开 [本地预览](http://127.0.0.1:8765/preview/preview.html)，选择骨架和分类，点击单帧可暂停查看。想试试扩展动作，可直接打开 [GitHub 源](http://127.0.0.1:8765/preview/preview.html#github)，选择 `64px_3h`，搜索「手枪」；也可以在工具栏点击「⬇ 从 GitHub 安装到本地」，把动作库一键下载到本地（有 Git 时浅克隆，没有时自动改用压缩包下载），装好后本地源即可显示扩展动作并用于打包。
 
-服务只监听本机。端口被占用时可加 `--port 8766`，按终端打印的地址访问。按 Ctrl+C 停止服务。直接双击 `preview.html` 无法读取动作索引。
+服务只监听本机。端口被占用时可加 `--port 8766`，按终端打印的地址访问。按 Ctrl+C 停止服务。直接双击 `preview/preview.html` 无法读取动作索引。
 
 ## 搜索动作
 
@@ -49,6 +49,34 @@ python3 "scripts/sprite_to_mannequin.py" pack \
 在 `output/demo/` 查看透明精灵表、红框引导图、JSON 布局、独立帧条和 GIF。仅使用基础动作时可以跳过克隆动作库，把 `--actions` 改为 `stand_front,walk_left`。
 
 要分享无需服务器的本地快照，运行 `python3 "scripts/build_preview_html.py"`，打开生成的 `preview_offline.html`。
+
+## 生成多版动作
+
+在已绑定 LibTV 画布的目录运行。下面的命令串行生成三版投掷，每版单独计费。加 `--dry-run` 可以只导出参考图和提示词。
+
+```bash
+python3 "scripts/sprite_to_mannequin.py" new-action --skeleton 64px_3h \
+  --name throw --label "投掷攻击" --desc "朝右投掷，空手完成蓄力、释放、随挥和回稳" \
+  --frames 16 --grid 4x4 --fps 11 --facing right --repeat 3 \
+  --resolution 1K --thinking MINIMAL --out-dir "output/throw_trials"
+```
+
+打开 `output/throw_trials/compare.gif` 按编号挑选。各版的透明帧条、明暗背景动图和提示词保存在 `v01/`、`v02/` 等目录，选中的子目录可直接传给 `commit-action --staging`。每次新批次请使用新目录。
+
+### 单张图生成多行动作
+
+把上例中的 `--grid 4x4` 和 `--repeat 3` 换成 `--rows 3`。此时只调用一次生图，每行是一套独立动作，`--frames 16` 表示每行 16 帧，整张图共 48 帧。默认随机设计各行，也可逐行指定。
+
+```bash
+python3 "scripts/sprite_to_mannequin.py" new-action --skeleton 64px_3h \
+  --name throw --label "投掷攻击" --desc "朝右徒手投掷，完成起势、出手、随挥和收势" \
+  --rows 3 --frames 16 --fps 11 --facing right \
+  --row-desc "低手上抛" --row-desc "抬膝过肩投掷" --row-desc "快速短投" \
+  --resolution 1K --thinking MINIMAL --out-dir "output/throw_rows"
+```
+
+在输出目录查看 `compare.gif` 和 `v01/`、`v02/`、`v03/`。追加 `--repeat 2` 会生成两张图，分别放入 `sheet01/`、`sheet02/`。多行模式自动排版和拆分，不与 `--grid`、`--split`、`--loop` 同用。保留 `rows.json` 和原图可用 `--repostprocess` 离线重切。
+
 
 ## 更换动作库
 
