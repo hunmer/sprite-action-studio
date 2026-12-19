@@ -91,12 +91,8 @@
     },
     "stand_front": {
       "label": "正面站立表情",
-      "frames": [
-        12,
-        13,
-        14
-      ],
-      "fps": 6,
+      "frame_count": 36,
+      "fps": 12,
       "strip": "idle/idle-0.png"
     },
     "stand_back": {

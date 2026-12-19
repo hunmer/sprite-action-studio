@@ -707,8 +707,9 @@ const keysDown = new Set();
 const sb = { x: sandboxCanvas.width / 2, y: sandboxCanvas.height / 2 + 40, dir: "down", frame: 0, lastTick: 0, sprites: {}, current: null };
 const headings = ["right", "downRight", "down", "downLeft", "left", "upLeft", "up", "upRight"];
 const clampX = x => Math.max(40, Math.min(sandboxCanvas.width - 40, x));
-const clampY = y => Math.max(70, Math.min(sandboxCanvas.height - 20, y));
+const clampY = y => Math.max(116, Math.min(sandboxCanvas.height - 20, y));
 let destination = null;
+let jumpStart = null;
 sandboxCanvas.onclick = e => {
   const rect = sandboxCanvas.getBoundingClientRect();
   destination = {
@@ -719,11 +720,11 @@ sandboxCanvas.onclick = e => {
 };
 
 const sandboxActions = {
-  down: { idle: ["stand_front", "idle_down"], walk: ["walk_down", "walk_front"], run: ["run_down", "run_front"] },
-  side: { idle: ["idle_left", "idle_side", "idle_breath"], walk: ["walk_left", "walk_side"], run: ["run_left", "run_side"] },
-  up: { idle: ["stand_back", "idle_up"], walk: ["walk_up", "walk_back"], run: ["run_up", "run_back"] },
-  downDiagonal: { idle: ["diag_se_idle", "idle_se"], walk: ["diag_se_walk", "walk_se"], run: ["diag_se_run", "run_se"] },
-  upDiagonal: { idle: ["diag_ne_idle", "idle_ne"], walk: ["diag_ne_walk", "walk_ne"], run: ["diag_ne_run", "run_ne"] },
+  down: { idle: ["stand_front", "idle_down"], walk: ["walk_down", "walk_front"], run: ["run_down", "run_front"], jump: ["jump", "jump_down"] },
+  side: { idle: ["idle_left", "idle_side", "idle_breath"], walk: ["walk_left", "walk_side"], run: ["run_left", "run_side"], jump: ["jump_left"] },
+  up: { idle: ["stand_back", "idle_up"], walk: ["walk_up", "walk_back"], run: ["run_up", "run_back"], jump: ["jump_up"] },
+  downDiagonal: { idle: ["diag_se_idle", "idle_se"], walk: ["diag_se_walk", "walk_se"], run: ["diag_se_run", "run_se"], jump: ["diag_se_jump"] },
+  upDiagonal: { idle: ["diag_ne_idle", "idle_ne"], walk: ["diag_ne_walk", "walk_ne"], run: ["diag_ne_run", "run_ne"], jump: ["diag_ne_jump"] },
 };
 const sandboxDirections = {
   down: { label: "下", view: "down" },
@@ -744,6 +745,7 @@ function pickAction(candidates) {
 }
 
 function loadSandboxAssets() {
+  jumpStart = null;
   sb.sprites = {};
   sb.current = null;
   for (const [view, motion] of Object.entries(sandboxActions)) {
@@ -776,6 +778,11 @@ function sandboxSprite(direction, gait) {
 
 window.addEventListener("keydown", (e) => {
   if (!sandboxPanel.open) return;
+  if (e.code === "Space" || e.key === " ") {
+    e.preventDefault();
+    if (!e.repeat && jumpStart === null) jumpStart = performance.now();
+    return;
+  }
   const k = e.key.toLowerCase();
   if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) {
     if (k !== "shift") destination = null;
@@ -817,7 +824,15 @@ function tickSandbox(now) {
   }
 
   const gait = moving ? (running ? "run" : "walk") : "idle";
-  const { rec, flipX, fallback } = sandboxSprite(sb.dir, gait);
+  const jump = sb.sprites[sandboxDirections[sb.dir].view].jump;
+  const duration = jump?.loaded ? 1000 * jump.act.frames / jump.act.fps : 700;
+  const progress = jumpStart === null ? 1 : Math.max(0, now - jumpStart) / duration;
+  if (progress >= 1) jumpStart = null;
+  const jumping = jumpStart !== null;
+  const useJump = jumping && jump?.loaded;
+  const { rec, flipX, fallback } = sandboxSprite(sb.dir, useJump ? "jump" : gait);
+  // Jump strips include their own lift. Other skeletons follow a parabolic arc.
+  const lift = jumping && !useJump ? 128 * progress * (1 - progress) : 0;
   const directionLabel = sandboxDirections[sb.dir].label;
   const ctx = sandboxCtx;
   ctx.clearRect(0, 0, sandboxCanvas.width, sandboxCanvas.height);
@@ -848,7 +863,7 @@ function tickSandbox(now) {
       sb.lastTick = now;
       sb.frame = (sb.frame + 1) % Math.max(1, rec.act.frames);
     }
-    const f = sb.frame % Math.max(1, rec.act.frames);
+    const f = useJump ? Math.floor(progress * rec.act.frames) : sb.frame % Math.max(1, rec.act.frames);
     const sc = effectiveScale(2);
     const dw = Math.round(CELL_W * sc);
     const dh = Math.round(CELL_H * sc);
@@ -858,7 +873,7 @@ function tickSandbox(now) {
     ctx.fillStyle = "rgba(0,0,0,0.32)";
     ctx.beginPath(); ctx.ellipse(sb.x, sb.y, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.save();
-    ctx.translate(Math.round(sb.x), Math.round(sb.y - footOff));
+    ctx.translate(Math.round(sb.x), Math.round(sb.y - footOff - lift));
     if (flipX) ctx.scale(-1, 1);
     ctx.drawImage(rec.img, f * CELL_W, 0, CELL_W, CELL_H, -Math.round(dw / 2), 0, dw, dh);
     ctx.restore();
@@ -866,7 +881,8 @@ function tickSandbox(now) {
       ctx.strokeStyle = "rgba(230,69,69,0.75)";
       ctx.beginPath(); ctx.moveTo(sb.x - 14, sb.y); ctx.lineTo(sb.x + 14, sb.y); ctx.stroke();
     }
-    sandboxInfo.textContent = `${directionLabel} · ${rec.act.label}${flipX ? "（镜像）" : ""}${fallback ? "（缺帧条，临时替代）" : ""} · F${f + 1}/${rec.act.frames}`;
+    const label = jumping && !useJump ? "跳跃" : rec.act.label;
+    sandboxInfo.textContent = `${directionLabel} · ${label}${flipX ? "（镜像）" : ""}${fallback ? "（缺帧条，临时替代）" : ""} · F${f + 1}/${rec.act.frames}`;
   } else {
     sandboxInfo.textContent = rec ? "加载动作中…" : `${directionLabel} · 缺少动作`;
   }
@@ -876,6 +892,7 @@ $("btnSandbox").onclick = () => sandboxPanel.showModal();
 $("closeSandbox").onclick = () => sandboxPanel.close();
 sandboxPanel.onclick = e => { if (e.target === sandboxPanel) sandboxPanel.close(); };
 sandboxPanel.onclose = () => {
+  jumpStart = null;
   keysDown.clear();
   destination = null;
 };
