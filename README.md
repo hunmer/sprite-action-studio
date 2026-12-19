@@ -12,7 +12,7 @@ cd "sprite-action-studio"
 python3 "scripts/serve.py"
 ```
 
-打开 [本地预览](http://127.0.0.1:8765/preview.html)，选择骨架和分类，点击单帧可暂停查看。想试试扩展动作，可直接打开 [GitHub 源](http://127.0.0.1:8765/preview.html#github)，选择 `64px_3h`，搜索「手枪」。
+打开 [本地预览](http://127.0.0.1:8765/preview.html)，选择骨架和分类，点击单帧可暂停查看。想试试扩展动作，可直接打开 [GitHub 源](http://127.0.0.1:8765/preview.html#github)，选择 `64px_3h`，搜索「手枪」；也可以在工具栏点击「⬇ 从 GitHub 安装到本地」，把动作库一键下载到本地（有 Git 时浅克隆，没有时自动改用压缩包下载），装好后本地源即可显示扩展动作并用于打包。
 
 服务只监听本机。端口被占用时可加 `--port 8766`，按终端打印的地址访问。按 Ctrl+C 停止服务。直接双击 `preview.html` 无法读取动作索引。
 
@@ -29,12 +29,12 @@ python3 "scripts/sprite_to_mannequin.py" search "手枪" --skeleton 64px_3h --so
 
 | 来源 | 基础动作 | 扩展动作 | 用途 |
 | --- | --- | --- | --- |
-| 本地（默认） | 工坊内置 | 读取本地动作库，未安装时仅显示基础动作 | 预览、搜索、打包、入库 |
+| 本地（默认） | 工坊内置 | 读取本地动作库，未安装时仅显示基础动作（可在网页一键安装） | 预览、搜索、打包、入库 |
 | GitHub | 工坊内置 | 读取公开仓库的索引和 PNG | 在线预览、搜索 |
 
 ## 本地打包
 
-在工坊根目录执行以下命令。若已有同级动作库，跳过第一行。示例使用 macOS 或 Linux 的虚拟环境。
+在工坊根目录执行以下命令。若已有同级动作库，跳过第一行；也可以直接启动预览后在网页工具栏点击「安装动作库」按钮完成下载。示例使用 macOS 或 Linux 的虚拟环境。
 
 ```bash
 git clone https://github.com/hunmer/sprite-action-library.git "../sprite-action-library"

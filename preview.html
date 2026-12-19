@@ -179,6 +179,7 @@
 
   <div class="toolbar">
     <select id="source" aria-label="动作源"><option value="local">本地</option><option value="github">GitHub</option></select>
+    <button id="btnInstall" hidden>⬇ 安装动作库</button>
     <input type="search" id="query" placeholder="动作名、别名或分类" style="padding:7px;border-radius:6px">
     <span id="status" role="status"></span>
     <div class="ctrl" id="skelCtrl">
@@ -246,6 +247,106 @@ const query = document.getElementById("query");
 const statusText = document.getElementById("status");
 source.value = location.hash === "#github" ? "github" : "local";
 source.onchange = () => { location.hash = source.value; location.reload(); };
+
+// --- GitHub action library install ---
+const btnInstall = document.getElementById("btnInstall");
+let installTimer = null;
+
+function fmtMB(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+  const mb = bytes / 1048576;
+  return mb >= 1 ? mb.toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
+}
+
+function renderInstall(st) {
+  btnInstall.hidden = false;
+  btnInstall.title = st.path ? `动作库位置：${st.path}` : "";
+  if (st.error && !st.busy && st.phase !== "error") {
+    btnInstall.disabled = true;
+    btnInstall.textContent = "仓库配置有误";
+    btnInstall.title = st.error;
+    return;
+  }
+  if (st.busy) {
+    btnInstall.disabled = true;
+    if (st.phase === "download") {
+      if (st.method === "git" || st.method === "git-pull") {
+        btnInstall.textContent = st.method === "git-pull" ? "git pull 更新中…" : "git clone 下载中…";
+      } else if (st.total > 0) {
+        const pct = Math.min(99, Math.round(st.downloaded * 100 / st.total));
+        btnInstall.textContent = `下载中 ${pct}% · ${fmtMB(st.downloaded)} / ${fmtMB(st.total)}`;
+      } else {
+        btnInstall.textContent = `下载中 · ${fmtMB(st.downloaded)}`;
+      }
+    } else {
+      btnInstall.textContent = { prepare: "准备下载…", extract: "解压中…", swap: "替换本地库…" }[st.phase] || "处理中…";
+    }
+    if (st.message) btnInstall.title = st.message;
+    return;
+  }
+  btnInstall.disabled = false;
+  if (st.phase === "error") {
+    btnInstall.textContent = "安装失败，点击重试";
+    btnInstall.title = st.error || "未知错误";
+    return;
+  }
+  if (!st.installed) {
+    btnInstall.textContent = "⬇ 从 GitHub 安装到本地";
+    if (st.repository) btnInstall.title = `${st.repository} (${st.branch}) → ${st.path}`;
+  } else {
+    btnInstall.textContent = (st.git && st.gitTool) ? "⟳ 更新本地动作库" : "⟳ 重新下载动作库";
+  }
+}
+
+async function fetchInstallStatus() {
+  const r = await fetch("/api/install/status");
+  const st = await r.json();
+  if (!r.ok) throw Error(st.error || ("HTTP " + r.status));
+  return st;
+}
+
+async function pollInstall() {
+  try {
+    const st = await fetchInstallStatus();
+    renderInstall(st);
+    if (st.busy) return;
+    clearInterval(installTimer);
+    installTimer = null;
+    if (st.phase === "done") {
+      btnInstall.disabled = true;
+      btnInstall.textContent = "✓ 已安装";
+      statusText.textContent = `动作库已就绪（${st.message || st.path}），正在切换到本地源…`;
+      setTimeout(() => { location.hash = ""; location.reload(); }, 900);
+    }
+  } catch (e) { /* transient network error: keep polling */ }
+}
+
+btnInstall.onclick = async () => {
+  btnInstall.disabled = true;
+  btnInstall.textContent = "开始安装…";
+  try {
+    const r = await fetch("/api/install", { method: "POST" });
+    if (!r.ok && r.status !== 409) {
+      const info = await r.json().catch(() => ({}));
+      throw Error(info.error || ("HTTP " + r.status));
+    }
+  } catch (e) {
+    btnInstall.disabled = false;
+    btnInstall.textContent = "安装失败，点击重试";
+    statusText.textContent = "安装失败：" + e.message;
+    return;
+  }
+  if (!installTimer) installTimer = setInterval(pollInstall, 500);
+};
+
+(async () => {
+  try {
+    const st = await fetchInstallStatus();
+    renderInstall(st);
+    if (st.busy && !installTimer) installTimer = setInterval(pollInstall, 500);
+  } catch (e) { /* offline snapshot or old server: hide the button */ }
+})();
+
 async function start() {
 const response = await fetch("/api/actions?source=" + source.value);
 const SKELETONS = await response.json();

@@ -95,6 +95,8 @@ def catalog(source, skeleton=None):
         if skeleton and skeleton != pid:
             continue
         data = json.loads(path.read_text())
+        if "actions" not in data or "grid" not in data:
+            continue  # auxiliary catalogs (e.g. style_starters.json) are not skeletons
         base = set(data["actions"])
         merge(data, pid, index)
         grid = data["grid"]

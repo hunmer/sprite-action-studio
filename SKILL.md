@@ -20,7 +20,7 @@ python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --sour
 ```
 
 - 每套骨架内置正侧背待机、正侧背步行、侧跑、攻击、受击、倒地。默认骨架的侧待机为 `idle_breath`，别名 `idle_left`。
-- 本地扩展库默认在 `../sprite-action-library/`，包含 `catalog.json` 和 `<骨架ID>/<动作ID>/<原文件名>.png`。新增动作通过 `commit-action` 入库。预览刷新即生效。需要离线单文件时运行 `python3 "scripts/build_preview_html.py"` 导出 `preview_offline.html`。
+- 本地扩展库默认在 `../sprite-action-library/`，包含 `catalog.json` 和 `<骨架ID>/<动作ID>/<原文件名>.png`。新增动作通过 `commit-action` 入库。预览刷新即生效。需要离线单文件时运行 `python3 "scripts/build_preview_html.py"` 导出 `preview_offline.html`。未安装时可在预览页工具栏点「⬇ 从 GitHub 安装到本地」一键下载：有 git 时 `git clone --depth 1`，无 git 时自动改下 tar.gz 压缩包；已装 git 库时按钮变为「更新本地动作库」执行 `git pull --ff-only`。安装走 `POST /api/install`，进度用 `GET /api/install/status` 轮询（scripts/install_library.py）；重装前旧库会改名保留为同级 `<库名>.bak`。
 - GitHub 源默认使用 [公共动作库](https://github.com/hunmer/sprite-action-library) 的 `main` 分支，无需配置。可在工坊根目录创建 `config.local.json`，例如 `{"repository":"https://github.com/owner/repo","branch":"dev"}`。地址和分支可单独覆盖，缺省或留空使用默认值。自定义公开仓库需沿用相同布局，根目录包含 `catalog.json`。网页选择 GitHub 或搜索加 `--source github`。基础动作始终从本地读取，远程扩展只读。打包、入库使用本地库。
 - 下文命令可从 Tactics 项目通过兼容链接执行，也可直接使用工坊绝对路径。
 

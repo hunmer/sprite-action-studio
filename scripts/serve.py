@@ -1,10 +1,11 @@
-"""Local preview. Only expose the page, catalog and PNG assets."""
+"""Local preview. Expose the page, catalog, PNG assets and library install."""
 import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from action_library import ROOT, catalog, library
+from install_library import snapshot as install_snapshot, start as install_start
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -20,11 +21,28 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
                 return self.reply("application/json", json.dumps({"error": str(exc)}).encode(), 502)
             return self.reply("application/json", json.dumps(data).encode())
+        if path == "/api/install/status":
+            try:
+                data = install_snapshot()
+            except OSError as exc:
+                return self.reply("application/json", json.dumps({"error": str(exc)}).encode(), 500)
+            return self.reply("application/json", json.dumps(data).encode())
         for prefix, root in (("/resources/", ROOT / "resources"), ("/library/", library())):
             if path.startswith(prefix) and path.endswith(".png"):
                 file = (root / path[len(prefix):]).resolve()
                 if file.is_relative_to(root.resolve()) and file.is_file():
                     return self.reply("image/png", file.read_bytes())
+        self.send_error(404)
+
+    def do_POST(self):
+        path = unquote(urlsplit(self.path).path)
+        length = int(self.headers.get("Content-Length") or 0)
+        if length:
+            self.rfile.read(length)
+        if path == "/api/install":
+            if not install_start():
+                return self.reply("application/json", json.dumps({"error": "安装正在进行中，请等待完成"}).encode(), 409)
+            return self.reply("application/json", json.dumps({"ok": True}).encode())
         self.send_error(404)
 
     def reply(self, mime, body, code=200):
