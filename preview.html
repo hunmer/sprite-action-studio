@@ -215,7 +215,18 @@
     <div class="ctrl">
       <label><input type="checkbox" id="chkBaseline" checked /> 脚底参考线</label>
     </div>
+    <div class="ctrl">
+      <button id="btnSandbox">WASD 试玩沙盒</button>
+    </div>
     <div class="cats" id="catButtons"></div>
+  </div>
+
+  <div id="sandboxPanel" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:16px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;flex-wrap:wrap;">
+      <div style="font-size:13px;font-weight:600;color:var(--accent);">WASD / 方向键实时行走沙盒 <span style="color:var(--muted);font-weight:400;">（按住 Shift 奔跑 · 自动匹配当前骨架正/侧/背动作并自动镜像右向）</span></div>
+      <div id="sandboxInfo" style="font-size:12px;color:var(--muted);">待机</div>
+    </div>
+    <canvas id="sandboxCanvas" width="640" height="220" style="width:100%;max-width:640px;height:220px;border-radius:8px;border:1px solid var(--border);display:block;image-rendering:pixelated;background:#141926;"></canvas>
   </div>
 
   <table>
@@ -282,6 +293,7 @@ function selectSkeleton(id) {
   buildSkeletonButtons();
   buildCategories();
   renderTable();
+  loadSandboxAssets();
 }
 
 function buildSkeletonButtons() {
@@ -479,6 +491,123 @@ function updatePlayBtn() {
   btn.classList.toggle("active", playing);
 }
 
+// --- WASD Playable Sandbox ---
+let sandboxOpen = false;
+const sandboxPanel = document.getElementById("sandboxPanel");
+const sandboxCanvas = document.getElementById("sandboxCanvas");
+const sandboxCtx = sandboxCanvas.getContext("2d");
+const sandboxInfo = document.getElementById("sandboxInfo");
+const keysDown = new Set();
+const sb = { x: 320, y: 140, dir: "down", moving: false, running: false, frame: 0, lastTick: 0, sprites: {} };
+
+function pickAction(candidates) {
+  for (const id of candidates) {
+    const found = ACTIONS.find(a => a.id === id);
+    if (found) return found;
+  }
+  return ACTIONS[0] || null;
+}
+
+function loadSandboxAssets() {
+  sb.sprites = {};
+  const map = {
+    idle_down: pickAction(["stand_front", "idle_left", "idle_breath"]),
+    idle_side: pickAction(["idle_left", "idle_breath", "stand_front"]),
+    idle_up: pickAction(["stand_back", "idle_left", "stand_front"]),
+    walk_down: pickAction(["walk_down", "walk_left", "stand_front"]),
+    walk_side: pickAction(["walk_left", "run_left", "idle_left"]),
+    walk_up: pickAction(["walk_up", "walk_left", "stand_back"]),
+    run_side: pickAction(["run_left", "walk_left", "idle_left"]),
+  };
+  for (const [k, act] of Object.entries(map)) {
+    if (!act) continue;
+    const im = new Image();
+    const rec = { act, img: im, loaded: false };
+    im.onload = () => { rec.loaded = true; };
+    im.src = act.dataUrl;
+    sb.sprites[k] = rec;
+  }
+}
+
+window.addEventListener("keydown", (e) => {
+  if (!sandboxOpen || document.activeElement === query) return;
+  const k = e.key.toLowerCase();
+  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) {
+    keysDown.add(k);
+    if (k.startsWith("arrow")) e.preventDefault();
+  }
+});
+window.addEventListener("keyup", (e) => { keysDown.delete(e.key.toLowerCase()); });
+
+function tickSandbox(now) {
+  if (!sandboxOpen) return;
+  let vx = 0, vy = 0;
+  if (keysDown.has("a") || keysDown.has("arrowleft")) vx -= 1;
+  if (keysDown.has("d") || keysDown.has("arrowright")) vx += 1;
+  if (keysDown.has("w") || keysDown.has("arrowup")) vy -= 1;
+  if (keysDown.has("s") || keysDown.has("arrowdown")) vy += 1;
+  sb.moving = (vx !== 0 || vy !== 0);
+  sb.running = keysDown.has("shift");
+  if (sb.moving) {
+    if (Math.abs(vx) >= Math.abs(vy)) sb.dir = vx < 0 ? "left" : "right";
+    else sb.dir = vy < 0 ? "up" : "down";
+    const spd = sb.running ? 2.6 : 1.5;
+    const norm = Math.hypot(vx, vy) || 1;
+    sb.x = Math.max(40, Math.min(sandboxCanvas.width - 40, sb.x + (vx / norm) * spd));
+    sb.y = Math.max(70, Math.min(sandboxCanvas.height - 20, sb.y + (vy / norm) * spd));
+  }
+
+  let key = "idle_down", flipX = false;
+  if (sb.dir === "up") key = sb.moving ? "walk_up" : "idle_up";
+  else if (sb.dir === "down") key = sb.moving ? "walk_down" : "idle_down";
+  else {
+    key = sb.moving ? (sb.running ? "run_side" : "walk_side") : "idle_side";
+    flipX = (sb.dir === "right");
+  }
+  const rec = sb.sprites[key];
+  const ctx = sandboxCtx;
+  ctx.clearRect(0, 0, sandboxCanvas.width, sandboxCanvas.height);
+  // Subtle tile grid
+  ctx.strokeStyle = "rgba(90,169,255,0.10)";
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx < sandboxCanvas.width; gx += 32) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, sandboxCanvas.height); ctx.stroke(); }
+  for (let gy = 0; gy < sandboxCanvas.height; gy += 32) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(sandboxCanvas.width, gy); ctx.stroke(); }
+
+  if (rec && rec.loaded) {
+    const fps = Math.max(1, (rec.act.fps || 8) * speed);
+    if (now - sb.lastTick >= 1000 / fps) {
+      sb.lastTick = now;
+      sb.frame = (sb.frame + 1) % Math.max(1, rec.act.frames);
+    }
+    const f = sb.frame % Math.max(1, rec.act.frames);
+    const sc = effectiveScale(2);
+    const dw = Math.round(CELL_W * sc);
+    const dh = Math.round(CELL_H * sc);
+    const footOff = Math.round(FOOT_Y * sc);
+    ctx.imageSmoothingEnabled = (RENDER_STYLE === "hd");
+    // Ground contact shadow + optional foot crosshair
+    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    ctx.beginPath(); ctx.ellipse(sb.x, sb.y, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.translate(Math.round(sb.x), Math.round(sb.y - footOff));
+    if (flipX) ctx.scale(-1, 1);
+    ctx.drawImage(rec.img, f * CELL_W, 0, CELL_W, CELL_H, -Math.round(dw / 2), 0, dw, dh);
+    ctx.restore();
+    if (showBaseline) {
+      ctx.strokeStyle = "rgba(230,69,69,0.75)";
+      ctx.beginPath(); ctx.moveTo(sb.x - 14, sb.y); ctx.lineTo(sb.x + 14, sb.y); ctx.stroke();
+    }
+    sandboxInfo.textContent = `${rec.act.id} (${sb.dir}${flipX ? "·镜像" : ""}) · F${f + 1}/${rec.act.frames}`;
+  }
+}
+
+document.getElementById("btnSandbox").onclick = (e) => {
+  sandboxOpen = !sandboxOpen;
+  sandboxPanel.style.display = sandboxOpen ? "block" : "none";
+  e.target.classList.toggle("active", sandboxOpen);
+  if (sandboxOpen) loadSandboxAssets();
+};
+
 function loop(now) {
   if (playing) {
     for (const st of stateList) {
@@ -490,6 +619,7 @@ function loop(now) {
       }
     }
   }
+  tickSandbox(now);
   requestAnimationFrame(loop);
 }
 

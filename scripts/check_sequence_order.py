@@ -25,6 +25,11 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
+THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+if THIS_DIR not in sys.path:
+    sys.path.insert(0, THIS_DIR)
+from stabilize_strip import measure_frames_qc
+
 PART_RGB: dict[str, tuple[int, int, int]] = {
     "head":  (0x66, 0xB8, 0xFF),
     "face":  (0xFF, 0xE6, 0x80),
@@ -149,6 +154,10 @@ def analyze_sequence(
     max_foot_drift: int = -1,
     max_cx_drift: float = -1.0,
     color_tol: int = 28,
+    max_boil_pct: float = -1.0,
+    max_neck_shear: float = -1.0,
+    check_foot_plant: bool = False,
+    head_ratio: float | None = None,
 ) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -338,6 +347,21 @@ def analyze_sequence(
             prev_idx = i
             prev_sign = sgn
 
+    # 5. Honest gait physics & pixel-boiling QC (from stabilize_strip)
+    gait_qc = measure_frames_qc(frames, neck_rel=head_ratio)
+    if max_boil_pct >= 0.0 and gait_qc.get("headPixelBoilPct", 0.0) > max_boil_pct:
+        errors.append(
+            f"Head pixel boil {gait_qc['headPixelBoilPct']:.2f}% exceeds --max-boil-pct {max_boil_pct:.2f}%"
+        )
+    if max_neck_shear >= 0.0 and gait_qc.get("neckShearSpanPx", 0.0) > max_neck_shear:
+        errors.append(
+            f"Neck shear span {gait_qc['neckShearSpanPx']:.2f}px exceeds --max-neck-shear {max_neck_shear:.2f}px"
+        )
+    if check_foot_plant and gait_qc.get("floatingFootAlert"):
+        errors.append(
+            f"Floating foot detected on 8f gait (F4->F5={gait_qc.get('footPlantF4toF5Px')}px, F8->F1={gait_qc.get('footPlantF8toF1Px')}px)"
+        )
+
     return {
         "ok": len(errors) == 0,
         "frame_count": n,
@@ -345,6 +369,7 @@ def analyze_sequence(
         "warnings": warnings,
         "pair_diffs": pair_diffs,
         "order_info": order_info,
+        "gait_qc": gait_qc,
         "frames": frame_stats,
     }
 
@@ -370,6 +395,10 @@ def main() -> None:
     ap.add_argument("--max-foot-drift", type=int, default=-1, help="Max allowed footY spread across frames (e.g. 0 for grounded)")
     ap.add_argument("--max-cx-drift", type=float, default=-1.0, help="Max allowed horizontal center-X spread across frames")
     ap.add_argument("--color-tol", type=int, default=28, help="RGB tolerance for semantic part detection (default: 28)")
+    ap.add_argument("--max-boil-pct", type=float, default=-1.0, help="Max allowed bob-compensated head pixel boiling %% (e.g. 5.0)")
+    ap.add_argument("--max-neck-shear", type=float, default=-1.0, help="Max allowed head-vs-torso horizontal shear in px (e.g. 2.0)")
+    ap.add_argument("--check-foot-plant", action="store_true", help="Fail if 8-frame walk/run exhibits floatingFootAlert")
+    ap.add_argument("--head-ratio", type=float, default=None, help="Head height fraction for boil/neck-shear QC")
     ap.add_argument("--json", action="store_true", help="Output full JSON report")
     args = ap.parse_args()
 
@@ -400,6 +429,10 @@ def main() -> None:
         max_foot_drift=args.max_foot_drift,
         max_cx_drift=args.max_cx_drift,
         color_tol=args.color_tol,
+        max_boil_pct=args.max_boil_pct,
+        max_neck_shear=args.max_neck_shear,
+        check_foot_plant=args.check_foot_plant,
+        head_ratio=args.head_ratio,
     )
 
     if args.json:
@@ -423,6 +456,15 @@ def main() -> None:
         if rep["order_info"]:
             oi = rep["order_info"]
             print(f"  Suggested {oi['mode'].upper()} order (1-based): {oi['suggested_order_1based']} -> {oi['suggested_angles_deg']} deg")
+        gqc = rep.get("gait_qc") or {}
+        if gqc.get("frames", 0) >= 2:
+            print(
+                f"  GaitQC: boil={gqc.get('headPixelBoilPct', 0):.2f}% "
+                f"torsoWobble={gqc.get('torsoCxWobblePx', 0):.2f}px "
+                f"neckShear={gqc.get('neckShearSpanPx', 0):.2f}px "
+                f"bob={gqc.get('bobSpanPx', 0)}px "
+                f"floatingFoot={gqc.get('floatingFootAlert', False)}"
+            )
         for w in rep["warnings"]:
             print(f"  [WARN] {w}")
         for e in rep["errors"]:

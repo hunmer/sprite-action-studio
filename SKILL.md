@@ -26,6 +26,9 @@ python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --sour
 
 ## 先选择生图方式
 
+0. **防浪费试跑闸门（Pilot Gate）与工作区隔离**：
+   - **工作区隔离**：用户角色成图、中间原图与打包产物一律写入用户当前项目目录（如 `./outputs/<char_id>/` 或 `gen/...`），**禁止直接污染工坊技能源码目录**（仅 `commit-action` / `--register-skeleton` 显式入库时写入扩展库或预设目录）。
+   - **Pilot Gate**：批量多向换皮、跨骨架迁移或新角色整表生成前，**必须先锁定角色参考图（`ref1`）+ 1 个基准方向/代表动作**给用户验收；验收通过后再批量生成其余方向或动作，避免一次浪费全部生图额度。
 1. 先查现有动作。列举、打包、拆条、质检、入库、重建预览和处理已有原图都在本地执行，跳过生图工具检查。
 2. 需要生图时优先用用户已指定的方法。未指定时检查 `libtv` 可执行文件，存在时沿用下方默认流程。安装了 CLI 但未绑定画布时可用已有画布，勿将此误判为未安装。
 3. 缺少 CLI 且用户未提供方法时，先准备参考图和提示词，再一次问清「你希望用哪种方式生图？可以提供现有生图工具、命令或 API 的调用方法，也可以自行生成后回传原图。」无需安装 LibTV。已有可用说明时直接复用，不要重复询问。凭证用本机配置或环境变量，不写进提示词。
@@ -63,6 +66,18 @@ python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --sour
 | **`256px_hd_chibi`** | 高保真 2D 非像素软萌棉花娃娃素体（光滑矢量细线稿、2.2 头身） | `256×256` (`204px`, `footY=246`, HD) | 10 基础 + 1 扩展 | `resources/256px_hd_chibi/strips/` |
 | **`256px_hd_chibi_f`** | 高保真 2D 非像素 2.5 头身日系 Q 版素体（圆润大头、窄肩平腹、分离短腿） | `256×256` (`204px`, `footY=246`, HD) | 10 组基础动作 | `resources/256px_hd_chibi_f/strips/` |
 | **`256px_hd_7h_f`** | 高保真 2D 非像素 7.5 头身高挑女性素体（小头长颈、细腰圆胯、修长双腿） | `256×256` (`204px`, `footY=246`, HD) | 10 组基础动作 | `resources/256px_hd_7h_f/strips/` |
+| **`64px_quad_shiba`** | 参数化 2-Bone IK 8 向四足语义素体（柴犬默认，可 1 秒捏任意猫/狗/猪/狐等物种） | `64×64` (`~36px`, `footY=51`, Quad) | 15 组规范 5 向动作（idle/walk/run） | `resources/64px_quad_shiba/strips/` |
+
+### 分辨率感知脸部预算（Resolution-Aware Face Budget）
+
+角色换皮或新建角色参考图时，按骨架像素高度严格控制面部细节，避免小像素崩脸或“像素沸腾”：
+
+| 骨架档位 | 角色站高 | 眼睛预算 | 嘴/眉/描边规则 |
+|---|---|---|---|
+| `64px_chibi_mini` / `32–48px` 级 | `22–35px` | 仅 `1×2px` 深色竖眼 + 可选 `1px` 腮红 | **禁止**白眼仁、眉毛、嘴线 |
+| `64px_3h` / `64px_6h_f` / `64px_chibi_*` | `38–55px` | `1×2px` 或 `2×3px` 像素眼（含 `1px` 高光） | 禁止夸张大嘴与粗眉；`1px` 闭合暗色外描边 |
+| `64px_quad_*`（四足生物） | `31–44px` | `1×2px` 或 `2×2px` 圆眼 + 物种吻部（猫平脸/狗凸吻/猪圆鼻） | 严格遵循物种解剖轮廓，禁止把猫套成狗吻 |
+| `256px_hd_*`（高清 2D） | `~204px` | 完整平滑动漫眼 + 细腻高光/睫毛 | 光滑细线稿，允许自然微表情与柔和阴影 |
 
 - All CLI subcommands (`list`, `pack`, `new-action`, `commit-action`, `convert-sheet`, `migrate-actions`, `build_preview_html.py`) accept **`--skeleton <id>`** (alias `--preset`, default `64px_3h`), isolating every skeleton's strips and preset registry under its own `resources/<skeleton>/` and `presets/<skeleton>.json`.
 - `migrate-actions` additionally supports `--source-skeleton <src_id>` to migrate pose strips from one skeleton (e.g. `64px_3h`) onto another skeleton (e.g. `64px_chibi_f`).
@@ -79,8 +94,9 @@ python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --sour
 | **2. 既有/外部动作迁移至区块化素体** *(推荐批量)* | `scripts/sprite_to_mannequin.py migrate-actions` | **`Lib Image 2.6 Pro`** (`modeType=image2image`, `resolution=2K`, `quality=high`, `output_format=png`, `background=opaque`)；追求极致帧数/坐标 0 漂移时可切 `--model "General Image 3"` (`thinking=HIGH`) | **行锚点红框引导**（参考 `sprite-style-transfer`）：每行第 1 列放匹配朝向的当前区块化素体锚点 → 头顶与脚底画双红水平线贯通最右 → 右侧待迁移帧按锚点头宽自动预瘦身并降透明度（`--ghost-opacity 0.22–0.50`，大动态可超红框）→ 每帧独立红框宽=第 1 列实际角色宽、上下不超双水平线。提取走 **`extract_row_migration_sheet_calibrated`**（以每行第 1 列锚点为光学尺消除纵向漂移与缩放，自动拼接分片行并统一回 `footY=62`、1× 透明 RGBA + 语义色板对齐） |
 | **3. 整表去衣/生成新素体动作** | `scripts/sprite_to_mannequin.py new-action` / `convert-sheet` | **`General Image 3`** (`modeType=image2image`, `resolution=2K`, `thinking=HIGH`, `outputType=png`) | 0.00 px 脚底漂移，纯白底生成 → 四连通泛洪抠出真透明 `Alpha=0` → 亚像素网格相位对齐 + 核心中值采样恢复 1× RGBA + 语义色板与 1px 黑/红闭合描边对齐 |
 | **4. 角色换皮 / 动作迁移（任意精灵表或 72 帧预设）** | `scripts/transfer.py` / `scripts/generate.py` | **`General Image 3`** (`2K`, `thinking=HIGH`) 或 `General image V2.1` | 使用红框语义模板（`resources/tmpl_seg_sheet{A,B}_4x_guided.png` 或 `pack_and_segment.py` 自动打包提取）→ `postprocess_grid.py` / `postprocess_sheet.py` 恢复 1× Perfect-Pixel RGBA 与深/浅底 QA 预览 |
-| **5. 序列帧顺序与像素质检门禁** *(离线，入库前必跑)* | `scripts/check_sequence_order.py` | Offline (PIL + NumPy) | 自动检测连续/首尾重复卡顿帧、循环旋转方向反转（`--track-part feet\|head --mode ccw\|cw`，并给出单调重排建议）、倒地/受击头脚左右翻转（`--mode no-flip`）、身高橡皮拉伸（`--max-height-delta`）、`footY`/中心漂移及正背面红黑描边串色；退出码 `0=PASS / 1=FAIL` |
-| **6. 成品逆向拆条 & 预览 GIF** *(离线)* | `scripts/sprite_to_mannequin.py unpack` | Offline | 自动读取同目录 `*_sheet.json`，将 1× 或 2K 成品表还原拆条至 `strips/*.png` + `gifs/*.gif`（GIF 须用共享全局调色板 + `disposal=1`，严禁 `RGBA.convert("P", ADAPTIVE)` + `disposal=2` 导致闪烁/截断） |
+| **5. 序列帧顺序与步态物理质检门禁** *(离线，入库前必跑)* | `scripts/check_sequence_order.py` + `scripts/stabilize_strip.py` | Offline (PIL + NumPy) | 检测重复卡顿帧、循环旋转反转、倒地左右翻转、身高拉伸、`footY`/中心漂移、红黑描边串色，以及**头部像素沸腾率（`--max-boil-pct`）、头身错位（`--max-neck-shear`）、8 帧步态悬空（`--check-foot-plant`）**；支持 `stabilize_strip.py --lock-head` 核心带对齐与刚性头锁 |
+| **6. 成品逆向拆条、自动镜像组装 & 预览 GIF** *(离线)* | `scripts/sprite_to_mannequin.py unpack` / `scripts/assemble_sheet.py` | Offline | `unpack` 按 `*_sheet.json` 拆条与出 GIF；`assemble_sheet.py --perspective iso8\|quad_iso8\|topdown4\|side2` 将 5/3/1 个规范方向自动镜像拼合完整游戏精灵表 + `.meta.json`（省 37.5%–50% 生图成本） |
+| **7. 参数化四足语义素体生成** *(离线，1 秒现算)* | `scripts/build_quad_semantic.py` | Offline (2-Bone IK) | 4-Leg 2-Bone IK 四足步态引擎，内置 `cat_chibi` / `dog_shiba` / `teacup_piggy` / `fox_spirit` + 7 个解剖滑块（`--head-scale` 等），输出语义色块/灰模 8 向动作条，支持 `--register-skeleton` 一键注册到工坊 |
 
 ### Key Engineering Rules for `Lib Image 2.6 Pro` Migration (`migrate-actions`)
 - **每行动作帧数上限**：使用 `Lib Image 2.6 Pro` 时，单行建议 **≤ 6 帧**（超长动作如 16 帧 `attack` 用分片语法 `attack:0:6,attack:6:12,attack:12:16` 拆行，脚本自动拼接回完整 16 帧长条），避免 8 帧长行被压缩漏帧。
@@ -116,6 +132,8 @@ python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --sour
 - **Custom Skeleton Upload & Onboarding Guide**: [references/custom-skeleton-guide.md](references/custom-skeleton-guide.md) — 【上传与接入自定义骨架指南】：覆盖 3 类素材（三视图原画/3D灰模、`.aseprite` 动作包、单张像素模板）从锚点制作、语义重着色、10 组基础动作生成、QA 门禁、`presets/<id>.json` 注册到多骨架预览与跨骨架迁移的完整步骤。
 - **Clothed Illustration Skeleton Extraction Guide**: [references/skeleton-extraction-guide.md](references/skeleton-extraction-guide.md) — 【带服饰角色立绘提取三视图骨架实战指南】：针对含完整衣物、长发、道具、兽耳/尾巴的 2D 角色原画，采用「四栏水平三线比例尺标法（颅顶/下巴/脚底锁定）+ 投影间隙切分 + HD 抗锯齿抠底」精准提取中性语义三视图，汇总跨体型模板干扰、头身比拉长、等分硬切指尖等核心避坑经验。
 - **Prompt Engineering & Battle-Tested Action Templates**: [references/general-image-3-action-prompt-guide.md](references/general-image-3-action-prompt-guide.md) — 8 core visual-anchor & prompt rules + ready-to-copy `General Image 3` templates for roll, dance, 16f weapon attacks, dodge, use_item, back-red climb, diagonal hurt/downed/idle, and neutral-gray vehicles (`ride_moto`, `ride_bike`).
+- **Game Engine Import Cheat Sheet**: [references/engine-import-guide.md](references/engine-import-guide.md) — Godot 4 / Unity / Phaser 3 / RPG Maker 导入参数、`footY` 锚点换算与视角行序规范。
+- **Style Starters Catalog**: [presets/style_starters.json](presets/style_starters.json) — 内置画风母版与可复制重绘提示词索引（像素/高清/四足）。
 
 Preset naming convention: `<cell_px>px_<head_ratio>h` (currently `64px_3h` = `64×64` cell, 3头身).
 

@@ -20,6 +20,8 @@ Perfect Pixel Pipeline:
   7. Outputs 1x RGBA PNGs + Light & Dark-dungeon previews + pixel-purity QA metrics.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -160,6 +162,104 @@ def keep_main_components(cell_rgba: np.ndarray, max_drop_size: int = 40) -> np.n
             for py, px in c:
                 cleaned[py, px] = [0, 0, 0, 0]
     return cleaned
+
+
+def _detect_1d_native_period(grad_1d: np.ndarray, lo: float, hi: float, steps: int = 161) -> float:
+    """Estimate native virtual-pixel pitch from 1D gradient profile via harmonic comb energy."""
+    n = len(grad_1d)
+    if n < 16 or hi <= lo:
+        return (lo + hi) * 0.5
+    g = grad_1d.astype(np.float32)
+    g = g - float(g.mean())
+    best_p = (lo + hi) * 0.5
+    best_score = -1e18
+    for p in np.linspace(lo, hi, steps):
+        # Evaluate peak alignment across 8 phase offsets for period p
+        n_ticks = int((n - 2) / p)
+        if n_ticks < 6:
+            continue
+        base = np.arange(1, n_ticks, dtype=np.float32) * float(p)
+        phase_best = -1e18
+        for ph in np.linspace(0.0, float(p) * 0.875, 8):
+            idx = np.clip(np.round(base + ph).astype(int), 0, n - 1)
+            sc = float(g[idx].mean())
+            if sc > phase_best:
+                phase_best = sc
+        if phase_best > best_score:
+            best_score = phase_best
+            best_p = float(p)
+    return best_p
+
+
+def detect_native_pitch(arr: np.ndarray, nom_step_x: float, nom_step_y: float) -> tuple[float, float]:
+    """Detect AI's actual virtual-pixel pitch (step_x, step_y) via gradient autocorrelation."""
+    arr_f = arr.astype(np.float32)
+    gx = np.abs(np.diff(arr_f, axis=1)).mean(axis=(0, 2))
+    gy = np.abs(np.diff(arr_f, axis=0)).mean(axis=(1, 2))
+    step_x = _detect_1d_native_period(gx, max(2.0, nom_step_x * 0.85), nom_step_x * 1.15)
+    step_y = _detect_1d_native_period(gy, max(2.0, nom_step_y * 0.85), nom_step_y * 1.15)
+    return step_x, step_y
+
+
+def prune_border_slivers(cell_rgba: np.ndarray, max_ratio: float = 0.12, max_area: int = 45) -> np.ndarray:
+    """Drop small detached fragments touching the left/right cell cut seam (neighbor frame bleed)."""
+    a = cell_rgba[:, :, 3] > 0
+    if not a.any():
+        return cell_rgba
+    h, w = a.shape
+    vis = np.zeros((h, w), dtype=bool)
+    comps: list[tuple[int, bool, list[tuple[int, int]]]] = []
+    for y in range(h):
+        for x in range(w):
+            if a[y, x] and not vis[y, x]:
+                q = deque([(y, x)])
+                vis[y, x] = True
+                pts: list[tuple[int, int]] = []
+                touches_lr = False
+                while q:
+                    cy, cx = q.popleft()
+                    pts.append((cy, cx))
+                    if cx == 0 or cx == w - 1:
+                        touches_lr = True
+                    for dy in (-1, 0, 1):
+                        for dx in (-1, 0, 1):
+                            if dy == 0 and dx == 0:
+                                continue
+                            ny, nx = cy + dy, cx + dx
+                            if 0 <= ny < h and 0 <= nx < w and a[ny, nx] and not vis[ny, nx]:
+                                vis[ny, nx] = True
+                                q.append((ny, nx))
+                comps.append((len(pts), touches_lr, pts))
+    if len(comps) <= 1:
+        return cell_rgba
+    max_comp = max(c[0] for c in comps)
+    thresh = max(max_area, int(max_comp * max_ratio))
+    out = cell_rgba.copy()
+    for area, touches_lr, pts in comps:
+        if touches_lr and area < max_comp and area < thresh:
+            for py, px in pts:
+                out[py, px] = [0, 0, 0, 0]
+    return out
+
+
+def despill_outer_outline(cell_rgba: np.ndarray) -> np.ndarray:
+    """Suppress magenta/red-border chroma bleed on dark/warm outer 1px outline pixels touching bg."""
+    out = cell_rgba.copy()
+    bg = out[:, :, 3] == 0
+    if not (~bg).any() or not bg.any():
+        return out
+    pad = np.pad(bg, 1, mode="constant", constant_values=True)
+    adj_bg = pad[:-2, 1:-1] | pad[2:, 1:-1] | pad[1:-1, :-2] | pad[1:-1, 2:]
+    fg_edge = (~bg) & adj_bg
+    er = out[:, :, 0].astype(np.int16)
+    eg = out[:, :, 1].astype(np.int16)
+    eb = out[:, :, 2].astype(np.int16)
+    # Purple/magenta cast on dark outline pixels
+    purple_outline = fg_edge & (eb > eg + 14) & (eg < 105) & (er < 170) & (er > eg + 14)
+    out[purple_outline, 2] = np.minimum(eb[purple_outline], eg[purple_outline] + 6).astype(np.uint8)
+    hot_outline = purple_outline & (er > 115) & (eg < 60)
+    out[hot_outline, 0] = np.minimum(er[hot_outline], 92).astype(np.uint8)
+    return out
 
 
 def defringe_and_clean_outline(cell_rgba: np.ndarray) -> np.ndarray:

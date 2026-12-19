@@ -1,0 +1,174 @@
+{
+  "preset_id": "64px_quad_shiba",
+  "name": "64px_quad_shiba",
+  "label": "64px 四足参数化语义素体（柴犬）",
+  "bundled_cache": "resources/64px_quad_shiba",
+  "three_view": "resources/64px_quad_shiba/3view/64px_quad_shiba_3view_1x.png",
+  "default_ref_action": "idle_left",
+  "foot_y": 51,
+  "species_preset": "dog_shiba",
+  "style_desc": "64px 2-Bone IK 四足语义色块素体（柴犬 / 萌犬：立体可爱犬吻部、直立尖耳、修长稳健犬腿与清晰前腕折步、上翘蓬松卷尾；头耳天蓝 #66B8FF、正侧吻部亮黄 #FFE680、胸腰薄荷绿 #70D888、臀尾薰衣草紫 #C288FF、前腿粉红 #FF77CC、后腿钴蓝 #3D62D6；正侧面1px纯黑描边、背面1px亮红 #E60000 描边无眼）",
+  "grid": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "cols": 8,
+    "rows": 15
+  },
+  "groups": {
+    "core": [
+      "stand_front",
+      "idle_left",
+      "walk_down",
+      "walk_left",
+      "run_left"
+    ],
+    "idle": [
+      "stand_front",
+      "idle_se",
+      "idle_left",
+      "idle_ne",
+      "stand_back"
+    ],
+    "movement": [
+      "stand_front",
+      "idle_left",
+      "stand_back",
+      "walk_down",
+      "walk_left",
+      "walk_up",
+      "run_front",
+      "run_left",
+      "run_back"
+    ],
+    "diagonal": [
+      "idle_se",
+      "idle_ne",
+      "walk_se",
+      "walk_ne",
+      "run_se",
+      "run_ne"
+    ],
+    "base": [
+      "stand_front",
+      "idle_se",
+      "idle_left",
+      "idle_ne",
+      "stand_back",
+      "walk_down",
+      "walk_se",
+      "walk_left",
+      "walk_ne",
+      "walk_up",
+      "run_front",
+      "run_se",
+      "run_left",
+      "run_ne",
+      "run_back"
+    ]
+  },
+  "actions": {
+    "stand_front": {
+      "label": "待机呼吸·正面",
+      "frame_count": 8,
+      "fps": 6,
+      "strip": "idle/idle-0.png"
+    },
+    "idle_se": {
+      "label": "待机呼吸·斜前45°",
+      "frame_count": 8,
+      "fps": 6,
+      "strip": "idle/idle-45.png"
+    },
+    "idle_left": {
+      "label": "待机呼吸·侧面",
+      "frame_count": 8,
+      "fps": 6,
+      "strip": "idle/idle-90.png"
+    },
+    "idle_ne": {
+      "label": "待机呼吸·斜背135°",
+      "frame_count": 8,
+      "fps": 6,
+      "strip": "idle/idle-135.png",
+      "back": true
+    },
+    "stand_back": {
+      "label": "待机呼吸·背面",
+      "frame_count": 8,
+      "fps": 6,
+      "strip": "idle/idle-180.png",
+      "back": true
+    },
+    "walk_down": {
+      "label": "步行·正面",
+      "frame_count": 8,
+      "fps": 9,
+      "strip": "walk/walk-0.png"
+    },
+    "walk_se": {
+      "label": "步行·斜前45°",
+      "frame_count": 8,
+      "fps": 9,
+      "strip": "walk/walk-45.png"
+    },
+    "walk_left": {
+      "label": "步行·侧面",
+      "frame_count": 8,
+      "fps": 9,
+      "strip": "walk/walk-90.png"
+    },
+    "walk_ne": {
+      "label": "步行·斜背135°",
+      "frame_count": 8,
+      "fps": 9,
+      "strip": "walk/walk-135.png",
+      "back": true
+    },
+    "walk_up": {
+      "label": "步行·背面",
+      "frame_count": 8,
+      "fps": 9,
+      "strip": "walk/walk-180.png",
+      "back": true
+    },
+    "run_front": {
+      "label": "奔跑·正面",
+      "frame_count": 8,
+      "fps": 12,
+      "strip": "run/run-0.png"
+    },
+    "run_se": {
+      "label": "奔跑·斜前45°",
+      "frame_count": 8,
+      "fps": 12,
+      "strip": "run/run-45.png"
+    },
+    "run_left": {
+      "label": "奔跑·侧面",
+      "frame_count": 8,
+      "fps": 12,
+      "strip": "run/run-90.png"
+    },
+    "run_ne": {
+      "label": "奔跑·斜背135°",
+      "frame_count": 8,
+      "fps": 12,
+      "strip": "run/run-135.png",
+      "back": true
+    },
+    "run_back": {
+      "label": "奔跑·背面",
+      "frame_count": 8,
+      "fps": 12,
+      "strip": "run/run-180.png",
+      "back": true
+    }
+  },
+  "aliases": {
+    "idle": "idle_left",
+    "idle_down": "stand_front",
+    "idle_up": "stand_back",
+    "walk": "walk_left",
+    "run": "run_left"
+  }
+}

@@ -23,10 +23,14 @@ if THIS_DIR not in sys.path:
 from postprocess_sheet import (
     flood_bg_mask,
     keep_main_components,
+    detect_native_pitch,
+    prune_border_slivers,
+    despill_outer_outline,
     defringe_and_clean_outline,
     quantize_sprite_palette,
     compute_purity_metrics,
 )
+from stabilize_strip import stabilize_strip_array
 
 
 def sample_cell_rect(
@@ -119,6 +123,10 @@ def main():
     ap.add_argument("--max-snap", type=int, default=2, help="Per-cell foot-Y / center-X micro-snap clamp in px (0 disables)")
     ap.add_argument("--colors", type=int, default=40, help="Unified perceptual palette count (0 disables, default: 40)")
     ap.add_argument("--preview-scale", type=int, default=4, help="Nearest-neighbor preview scale (default: 4)")
+    ap.add_argument("--auto-pitch", action="store_true", help="Detect native virtual-pixel pitch via gradient autocorrelation")
+    ap.add_argument("--stabilize", action="store_true", help="Apply core-band horizontal alignment to sliced strips")
+    ap.add_argument("--lock-head", action="store_true", help="Apply rigid head/hat lock when --stabilize is active (pixel art)")
+    ap.add_argument("--head-ratio", type=float, default=None, help="Optional head height fraction for --lock-head")
     ap.add_argument("--no-perfect-pixel", action="store_true", help="Disable phase alignment, defringe, and quantization")
     args = ap.parse_args()
 
@@ -150,6 +158,11 @@ def main():
     target_w, target_h = cols * cell_w, rows * cell_h
     out = np.zeros((target_h, target_w, 4), dtype=np.uint8)
     step_y, step_x = H / target_h, W / target_w
+    detected_pitch = None
+    if args.auto_pitch:
+        det_x, det_y = detect_native_pitch(arr, step_x, step_y)
+        detected_pitch = [round(det_x, 3), round(det_y, 3)]
+        step_x, step_y = det_x, det_y
 
     active_cells = {(c["row"], c["col"]) for c in manifest["cells"]}
     for r in range(rows):
@@ -159,7 +172,9 @@ def main():
             cell = sample_cell_rect(arr, fg_hi, r, c, cell_w, cell_h, step_y, step_x, perfect_pixel=perfect_pixel)
             cell = keep_main_components(cell, max_drop_size=args.min_blob)
             if perfect_pixel:
+                cell = prune_border_slivers(cell)
                 cell = defringe_and_clean_outline(cell)
+                cell = despill_outer_outline(cell)
             out[r * cell_h:(r + 1) * cell_h, c * cell_w:(c + 1) * cell_w] = cell
 
     # Metrics before snap
@@ -227,6 +242,7 @@ def main():
 
     # Automatically slice back into strips if source was a strip folder
     strip_paths = {}
+    stabilize_qc = {}
     if manifest.get("sourceMode") == "strips":
         strips_dir = os.path.join(args.out_dir, "strips")
         os.makedirs(strips_dir, exist_ok=True)
@@ -237,6 +253,20 @@ def main():
             for i, ci in enumerate(cells):
                 r, c = ci["row"], ci["col"]
                 strip[:, i * cell_w:(i + 1) * cell_w] = out[r * cell_h:(r + 1) * cell_h, c * cell_w:(c + 1) * cell_w]
+            if args.stabilize and len(cells) >= 2:
+                strip, stab_rep = stabilize_strip_array(
+                    strip,
+                    cell_w=cell_w,
+                    cell_h=cell_h,
+                    lock_head=args.lock_head,
+                    head_ratio=args.head_ratio,
+                )
+                stabilize_qc[name] = {
+                    "appliedDx": stab_rep.get("appliedDxPerFrame"),
+                    "boilBefore": stab_rep["beforeQC"].get("headPixelBoilPct"),
+                    "boilAfter": stab_rep["afterQC"].get("headPixelBoilPct"),
+                    "torsoWobbleAfter": stab_rep["afterQC"].get("torsoCxWobblePx"),
+                }
             sp = os.path.join(strips_dir, f"{name}.png")
             Image.fromarray(strip, "RGBA").save(sp)
             strip_paths[name] = os.path.abspath(sp)
@@ -259,8 +289,12 @@ def main():
         "lightPreview": os.path.abspath(light_prev),
         "darkPreview": os.path.abspath(dark_prev),
     }
+    if detected_pitch is not None:
+        result["detectedPitch"] = detected_pitch
     if strip_paths:
         result["strips"] = strip_paths
+    if stabilize_qc:
+        result["stabilizeQc"] = stabilize_qc
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
