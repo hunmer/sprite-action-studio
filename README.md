@@ -1,6 +1,6 @@
 # Sprite Action Studio · 精灵动作工坊
 
-用浏览器逐帧查看角色动作，用命令行搜索、打包精灵表，或把动作迁移到另一套骨架。工坊内置 8 套骨架，每套有 10 个基础动作。配合 [Sprite Action Library](https://github.com/hunmer/sprite-action-library) 可再加载 51 个扩展动作。
+用浏览器逐帧查看角色动作，用命令行搜索、打包精灵表，或把动作迁移到另一套骨架。工坊内置 9 套骨架，每套有 10 个基础动作。配合 [Sprite Action Library](https://github.com/hunmer/sprite-action-library) 可再加载 51 个扩展动作。
 
 ## 启动预览
 
@@ -49,6 +49,18 @@ python3 "scripts/sprite_to_mannequin.py" pack \
 在 `output/demo/` 查看透明精灵表、红框引导图、JSON 布局、独立帧条和 GIF。仅使用基础动作时可以跳过克隆动作库，把 `--actions` 改为 `stand_front,walk_left`。
 
 要分享无需服务器的本地快照，运行 `python3 "scripts/build_preview_html.py"`，打开生成的 `preview_offline.html`。
+
+## 【形象迁移】
+
+传入角色图和目标骨架，一次生成一张原生透明八向 PNG。可选 9 套内置骨架，也可用 `--guide "八向图.png"` 替换 `--skeleton 64px_3h`。
+
+```bash
+python3 "scripts/sprite_to_mannequin.py" 形象迁移 --character "角色.png" --skeleton 64px_3h --out-dir "outputs/角色/迁移"
+```
+
+使用已绑定的 LibTV 画布或追加 `--project "画布UUID"`。加 `--dry-run` 可离线检查输入并导出提示词。正式运行使用 Lib Image 2.6 Pro，2K 方图，`background=transparent`。每次使用新目录。
+
+详见[形象迁移指南](SKILL.md#形象迁移)。
 
 ## 生成多版动作
 

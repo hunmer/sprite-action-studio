@@ -50,6 +50,13 @@ main {display:grid; grid-template-columns:17% 1fr; gap:2%; padding-top:16px; bor
 #catButtons button,#related button {background:var(--paper)}
 #catButtons button {font-size:clamp(17px,1.6vw,25px); padding:12px 0; display:flex; align-items:center; justify-content:center; gap:12%; border-radius:17px}
 #catButtons svg {width:1.25em; height:1.25em; stroke:none; fill:currentColor}
+.action-list {min-width:0}
+#mountBar:not([hidden]),#mergeOption:not([hidden]),#maskOption:not([hidden]) {display:flex; align-items:center; flex-wrap:wrap; gap:10px}
+#mountBar:not([hidden]) {margin:0 0 16px; padding:2px 0}
+#mountBar small,#mergeName {color:var(--muted); font-size:13px}
+#maskOption label,#mountBar label {display:flex; align-items:center; gap:6px}
+#maskInfo {color:var(--muted)}
+#mergeMount,#exportMask,#showMask {width:18px; height:18px; accent-color:var(--orange)}
 #grid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; align-content:start}
 #grid button {background:transparent; border:2px solid var(--edge); box-shadow:none; border-radius:18px; font-size:clamp(15px,1.3vw,21px); padding:6px 4px 10px}
 #grid canvas {height:min(128px,15vh); width:auto; margin-bottom:4px}

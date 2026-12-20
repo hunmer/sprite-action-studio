@@ -1,0 +1,315 @@
+{
+  "preset_id": "64px_quad_horse_guide",
+  "name": "64px_quad_horse_guide",
+  "label": "64px 四足 · 马匹素体",
+  "bundled_cache": "resources/64px_quad_horse_guide",
+  "three_view": "resources/64px_quad_horse_guide/3view/64px_quad_horse_guide_3view_1x.png",
+  "default_ref_action": "idle_side",
+  "foot_y": 51,
+  "species_preset": "horse",
+  "style_desc": "64px 四足马匹，长腿、窄吻、长鬃尾，前后脚深色。头天蓝、吻亮黄、躯干绿、臀尾紫、前腿深粉、后腿深蓝，背向红描边。",
+  "grid": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "cols": 12,
+    "rows": 24
+  },
+  "groups": {
+    "base": [
+      "stand_front",
+      "idle_se",
+      "idle_side",
+      "idle_ne",
+      "stand_back",
+      "idle_nw",
+      "idle_w",
+      "idle_sw",
+      "walk_down",
+      "walk_se",
+      "walk_side",
+      "walk_ne",
+      "walk_up",
+      "walk_nw",
+      "walk_w",
+      "walk_sw",
+      "run_down",
+      "run_se",
+      "run_side",
+      "run_ne",
+      "run_up",
+      "run_nw",
+      "run_w",
+      "run_sw"
+    ],
+    "idle": [
+      "stand_front",
+      "idle_se",
+      "idle_side",
+      "idle_ne",
+      "stand_back",
+      "idle_nw",
+      "idle_w",
+      "idle_sw"
+    ],
+    "walk": [
+      "walk_down",
+      "walk_se",
+      "walk_side",
+      "walk_ne",
+      "walk_up",
+      "walk_nw",
+      "walk_w",
+      "walk_sw"
+    ],
+    "run": [
+      "run_down",
+      "run_se",
+      "run_side",
+      "run_ne",
+      "run_up",
+      "run_nw",
+      "run_w",
+      "run_sw"
+    ],
+    "movement": [
+      "walk_down",
+      "walk_se",
+      "walk_side",
+      "walk_ne",
+      "walk_up",
+      "walk_nw",
+      "walk_w",
+      "walk_sw",
+      "run_down",
+      "run_se",
+      "run_side",
+      "run_ne",
+      "run_up",
+      "run_nw",
+      "run_w",
+      "run_sw"
+    ],
+    "diagonal": [
+      "idle_se",
+      "idle_ne",
+      "idle_nw",
+      "idle_sw",
+      "walk_se",
+      "walk_ne",
+      "walk_nw",
+      "walk_sw",
+      "run_se",
+      "run_ne",
+      "run_nw",
+      "run_sw"
+    ],
+    "core": [
+      "stand_front",
+      "idle_side",
+      "stand_back",
+      "walk_side",
+      "run_side"
+    ]
+  },
+  "actions": {
+    "stand_front": {
+      "label": "待机·正面",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-0.png",
+      "loop": true,
+      "back": false
+    },
+    "idle_se": {
+      "label": "待机·右前",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-45.png",
+      "loop": true,
+      "back": false
+    },
+    "idle_side": {
+      "label": "待机·右侧",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-90.png",
+      "loop": true,
+      "back": false
+    },
+    "idle_ne": {
+      "label": "待机·右后",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-135.png",
+      "loop": true,
+      "back": true
+    },
+    "stand_back": {
+      "label": "待机·背面",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-180.png",
+      "loop": true,
+      "back": true
+    },
+    "idle_nw": {
+      "label": "待机·左后",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-225.png",
+      "loop": true,
+      "back": true
+    },
+    "idle_w": {
+      "label": "待机·左侧",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-270.png",
+      "loop": true,
+      "back": false
+    },
+    "idle_sw": {
+      "label": "待机·左前",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-315.png",
+      "loop": true,
+      "back": false
+    },
+    "walk_down": {
+      "label": "步行·正面",
+      "frame_count": 12,
+      "fps": 12,
+      "strip": "walk/walk-0.png",
+      "loop": true,
+      "back": false
+    },
+    "walk_se": {
+      "label": "步行·右前",
+      "frame_count": 12,
+      "fps": 12,
+      "strip": "walk/walk-45.png",
+      "loop": true,
+      "back": false
+    },
+    "walk_side": {
+      "label": "步行·右侧",
+      "frame_count": 12,
+      "fps": 12,
+      "strip": "walk/walk-90.png",
+      "loop": true,
+      "back": false
+    },
+    "walk_ne": {
+      "label": "步行·右后",
+      "frame_count": 12,
+      "fps": 12,
+      "strip": "walk/walk-135.png",
+      "loop": true,
+      "back": true
+    },
+    "walk_up": {
+      "label": "步行·背面",
+      "frame_count": 12,
+      "fps": 12,
+      "strip": "walk/walk-180.png",
+      "loop": true,
+      "back": true
+    },
+    "walk_nw": {
+      "label": "步行·左后",
+      "frame_count": 12,
+      "fps": 12,
+      "strip": "walk/walk-225.png",
+      "loop": true,
+      "back": true
+    },
+    "walk_w": {
+      "label": "步行·左侧",
+      "frame_count": 12,
+      "fps": 12,
+      "strip": "walk/walk-270.png",
+      "loop": true,
+      "back": false
+    },
+    "walk_sw": {
+      "label": "步行·左前",
+      "frame_count": 12,
+      "fps": 12,
+      "strip": "walk/walk-315.png",
+      "loop": true,
+      "back": false
+    },
+    "run_down": {
+      "label": "奔跑·正面",
+      "frame_count": 12,
+      "fps": 20,
+      "strip": "run/run-0.png",
+      "loop": true,
+      "back": false
+    },
+    "run_se": {
+      "label": "奔跑·右前",
+      "frame_count": 12,
+      "fps": 20,
+      "strip": "run/run-45.png",
+      "loop": true,
+      "back": false
+    },
+    "run_side": {
+      "label": "奔跑·右侧",
+      "frame_count": 12,
+      "fps": 20,
+      "strip": "run/run-90.png",
+      "loop": true,
+      "back": false
+    },
+    "run_ne": {
+      "label": "奔跑·右后",
+      "frame_count": 12,
+      "fps": 20,
+      "strip": "run/run-135.png",
+      "loop": true,
+      "back": true
+    },
+    "run_up": {
+      "label": "奔跑·背面",
+      "frame_count": 12,
+      "fps": 20,
+      "strip": "run/run-180.png",
+      "loop": true,
+      "back": true
+    },
+    "run_nw": {
+      "label": "奔跑·左后",
+      "frame_count": 12,
+      "fps": 20,
+      "strip": "run/run-225.png",
+      "loop": true,
+      "back": true
+    },
+    "run_w": {
+      "label": "奔跑·左侧",
+      "frame_count": 12,
+      "fps": 20,
+      "strip": "run/run-270.png",
+      "loop": true,
+      "back": false
+    },
+    "run_sw": {
+      "label": "奔跑·左前",
+      "frame_count": 12,
+      "fps": 20,
+      "strip": "run/run-315.png",
+      "loop": true,
+      "back": false
+    }
+  },
+  "aliases": {
+    "idle": "idle_side",
+    "walk": "walk_side",
+    "run": "run_side",
+    "idle_down": "stand_front",
+    "idle_up": "stand_back"
+  }
+}

@@ -206,13 +206,14 @@ const $ = id => document.getElementById(id);
 const names = {
   "64px_chibi_mini":"迷你", "64px_chibi_2h":"二头身", "64px_3h":"三头身",
   "64px_chibi_f":"少女", "64px_6h_f":"六头身", "64px_quad_shiba":"柴犬",
+  "64px_quad_horse_guide":"马匹素体", "64px_wyvern_guide":"飞龙素体",
   "256px_hd_chibi":"HD 娃娃", "256px_hd_chibi_f":"HD Q版", "256px_hd_7h_f":"HD 高挑"
 };
 const order = Object.keys(names);
 const rank = id => order.includes(id) ? order.indexOf(id) : order.length;
 SKELETONS.sort((a,b) => rank(a.id) - rank(b.id));
 const groups = {
-  待机:["idle"], 移动:["walk","run","movement"], 战斗:["combat","attack"],
+  待机:["idle"], 移动:["walk","run","fly","movement"], 骑乘:["mounted"], 战斗:["combat","attack"],
   受击:["hurt","downed"], 表情:["emote"]
 };
 const category = act => Object.keys(groups).find(k => groups[k].includes(act.category)) || act.category;
@@ -238,6 +239,12 @@ function effectiveScale(n) { return n * 64 / CELL_W; }
 
 function selectSkeleton(item) {
   picks.clear();
+  mountRequest++;
+  mountSelect.value = "";
+  mounted.clear();
+  $("showMask").checked = $("exportMask").checked = false;
+  syncMaskOptions();
+  $("mountStatus").textContent = "";
   sk = item;
   CELL_W = sk.cellW;
   CELL_H = sk.cellH;
@@ -288,6 +295,166 @@ function buildSkeletonButtons() {
   $("skelCtrl").lastElementChild.onclick = () => wrap.scrollBy({left:wrap.clientWidth,behavior:"smooth"});
 }
 
+const mountSelect = $("mountSelect");
+const mountUrls = {
+  horse: "/resources/64px_3h/mounts/horse.png",
+  wyvern: "/resources/64px_3h/mounts/wyvern.png"
+};
+const rideKey = /^ride_(horse_walk|horse_run|wyvern_idle|wyvern_fly)_(s|se|e|ne|n|nw|w|sw)$/;
+const isRide = act => sk.id === "64px_3h" && rideKey.test(act.key);
+let mounted = new Map(), mountRequest = 0;
+
+async function loadLayer(url) {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  return img;
+}
+
+// Align the seated rider to the target pose without changing the source strip.
+function riderAnchors(img) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 768;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img,0,0);
+  const pixels = ctx.getImageData(0,0,768,64).data;
+  return Array.from({length:12},(_,i) => {
+    let left=64, right=0, top=64, bottom=0;
+    for (let y=0;y<64;y++) for (let x=0;x<64;x++) {
+      if (!pixels[4*(y*768+i*64+x)+3]) continue;
+      top=Math.min(top,y);
+      bottom=Math.max(bottom,y);
+      if (y < top+9) {
+        left=Math.min(left,x);
+        right=Math.max(right,x);
+      }
+    }
+    return {x:(left+right)/2, y:Math.round(top+(bottom-top)*0.65)};
+  });
+}
+
+const maskType = $("maskType");
+$("exportMaskType").replaceChildren(...Array.from(maskType.options, opt => opt.cloneNode(true)));
+
+function syncMaskOptions() {
+  for (const opt of maskType.options) opt.disabled = !mounted.size && opt.value !== "rider";
+  if (!mounted.size) maskType.value = "rider";
+  for (const opt of $("exportMaskType").options) opt.disabled = maskType.options[opt.index].disabled;
+  $("exportMaskType").value = maskType.value;
+  $("maskHint").hidden = !$("showMask").checked;
+  $("maskInfo").hidden = !$("exportMask").checked;
+}
+$("showMask").onchange = maskType.onchange = () => { syncMaskOptions(); repaintRides(); };
+$("exportMaskType").onchange = () => {
+  maskType.value = $("exportMaskType").value;
+  repaintRides();
+};
+$("exportMask").onchange = syncMaskOptions;
+
+// Use the same positioned layers for masks, thumbnails and downloads.
+const maskCache = new WeakMap();
+function maskImage(st, type) {
+  const layers = mounted.get(st.act.key);
+  const source = layers ? layers[type] : st.img;
+  if (maskCache.has(source)) return maskCache.get(source);
+  const mask = document.createElement("canvas");
+  mask.width = st.act.frames * 64;
+  mask.height = 64;
+  const ctx = mask.getContext("2d");
+  ctx.drawImage(source,0,0);
+
+  ctx.globalCompositeOperation = "source-in";
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0,0,mask.width,mask.height);
+  maskCache.set(source,mask);
+  return mask;
+}
+
+function rideStrip(act, mode, layers, poses) {
+  const [,motion,dir] = rideKey.exec(act.key);
+  const animal = mode === "auto" ? motion.split("_")[0] : mode;
+  const fast = motion === "horse_run" || motion === "wyvern_fly";
+  const gait = animal === "horse" ? (fast ? "run" : "walk") : (fast ? "fly" : "idle");
+  const target = poses.get("ride_"+animal+"_"+gait+"_"+dir);
+  const source = poses.get(act.key);
+  const atlas = layers.get(animal);
+  const row = (["s","se","e","ne","n","nw","w","sw"].indexOf(dir)+(fast?8:0))*192;
+  const sourceAtlas = layers.get(motion.split("_")[0]);
+  const strip = document.createElement("canvas");
+  strip.width = 768;
+  strip.height = 64;
+  const mount = strip.cloneNode(), rider = strip.cloneNode(), foreground = strip.cloneNode();
+  const ctx = strip.getContext("2d");
+  for (let i=0;i<12;i++) {
+    // No separate horse idle cycle. Hold the standing pose for seated idle.
+    const j = animal === "horse" && motion === "wyvern_idle" ? 0 : i;
+    const delta = target.points[j].x-source.points[i].x;
+    // Preserve exact mirror pairs even when the head centres differ by half a pixel.
+    const dx = ["e","sw","nw"].includes(dir) ? -Math.round(-delta) : Math.round(delta);
+    const dy = target.points[j].y-source.points[i].y;
+    mount.getContext("2d").drawImage(atlas,j*64,row,64,64,i*64,0,64,64);
+    rider.getContext("2d").drawImage(source.img,i*64,0,64,64,i*64+dx,dy,64,64);
+    foreground.getContext("2d").drawImage(atlas,j*64,row+64,64,64,i*64,0,64,64);
+    // The far boot cutout travels with the rider, even on a different animal.
+    foreground.getContext("2d").drawImage(sourceAtlas,i*64,row+128,64,64,i*64+dx,dy,64,64);
+  }
+  const visible = rider.getContext("2d");
+  visible.globalCompositeOperation = "destination-out";
+  visible.drawImage(foreground,0,0);
+  ctx.drawImage(mount,0,0);
+  ctx.drawImage(rider,0,0);
+  return {combined:strip,mount,rider,foreground};
+}
+
+function repaintRides() {
+  for (const st of stateList) if (isRide(st.act)) paint(st.canvas,st,st.curFrame,scale);
+  for (const st of picks.values()) st.frame = -1;
+  if (selected && $("drawer").open && isRide(selected.act)) {
+    const frame = selected.curFrame;
+    openAction(selected);
+    setFrame(selected,frame);
+  }
+  if (exportMenu.open) syncMergeOption();
+  if (comparison.open) {
+    tracks.forEach(track => track.frame=-1);
+    showProgress(progress);
+  }
+}
+
+mountSelect.onchange = async () => {
+  const request = ++mountRequest;
+  const mode = mountSelect.value;
+  const previousMask = mounted.size ? maskType.value : "foreground";
+  mounted = new Map();
+  syncMaskOptions();
+  $("mergeMount").checked = false;
+  $("mountStatus").textContent = mode ? "正在对齐坐骑…" : "";
+  repaintRides();
+  if (!mode) return;
+  try {
+    const animals = Object.keys(mountUrls);
+    const rides = ACTIONS.filter(isRide);
+    const layers = new Map(await Promise.all(animals.map(async k => [k,await loadLayer(mountUrls[k])])));
+    if (request !== mountRequest) return;
+    const poses = new Map(await Promise.all(rides.map(async act => {
+      const img = await loadLayer(act.dataUrl);
+      return [act.key,{img,points:riderAnchors(img)}];
+    })));
+    if (request !== mountRequest) return;
+    mounted = new Map(rides.map(act => [act.key,rideStrip(act,mode,layers,poses)]));
+    maskType.value = previousMask;
+    syncMaskOptions();
+    $("mountStatus").textContent = mode === "auto" ? "按原坐骑与动作展示" :
+      mode === "horse" ? "待机使用静止马姿，飞行对应奔跑" : "步行对应落地待机，奔跑对应飞行";
+  } catch {
+    if (request !== mountRequest) return;
+    mountSelect.value = "";
+    $("mountStatus").textContent = "坐骑加载失败，已恢复仅骑手";
+  }
+  repaintRides();
+};
+
 function paint(canvas, st, frame, size) {
   if (!st.loaded) return;
   const sc = effectiveScale(size);
@@ -304,7 +471,13 @@ function paint(canvas, st, frame, size) {
     ctx.fillStyle = "#e6454580";
     ctx.fillRect(0,Math.floor(FOOT_Y*sc),w,1);
   }
-  ctx.drawImage(st.img,frame*CELL_W,0,CELL_W,CELL_H,0,0,w,h);
+  const showMask = $("showMask").checked && isRide(st.act);
+  const image = showMask ? maskImage(st,maskType.value) : mounted.get(st.act.key)?.combined || st.img;
+  if (showMask) {
+    ctx.fillStyle = "#263549";
+    ctx.fillRect(0,0,w,h);
+  }
+  ctx.drawImage(image,frame*CELL_W,0,CELL_W,CELL_H,0,0,w,h);
 }
 
 const storageKey = "sprite-studio.favorites.v1";
@@ -383,7 +556,7 @@ function encodeGIF(ctx, act, width, height) {
   return encoder.bytes();
 }
 
-async function exportActions(format, items, width, height, id) {
+async function exportActions(format, items, width, height, id, composites, masks) {
   const files = [];
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d",{willReadFrequently:format === "gif"});
@@ -391,11 +564,26 @@ async function exportActions(format, items, width, height, id) {
     canvas.width = width * Math.max(...items.map(act => act.frames));
     canvas.height = height * items.length;
   }
+  const maskSheet = masks && format === "sheet" ? canvas.cloneNode() : null;
+  async function addPNG(path,image) {
+    files.push({path,bytes:new Uint8Array(await (await canvasPNG(image)).arrayBuffer())});
+  }
   for (const [row,act] of items.entries()) {
     $("exportStatus").textContent = "正在导出 " + (row+1) + " / " + items.length;
-    const response = await fetch(act.dataUrl);
-    if (!response.ok) throw Error("读取失败 · " + act.label);
-    const blob = await response.blob();
+    const mask = masks?.get(act.key);
+    if (mask) {
+      if (maskSheet) maskSheet.getContext("2d").drawImage(mask,0,row*height);
+      else if (format !== "frames") await addPNG("masks/"+act.key+"_mask.png",mask);
+    }
+    const strip = composites?.get(act.key)?.combined;
+    let blob;
+    if (strip) {
+      blob = await canvasPNG(strip);
+    } else {
+      const response = await fetch(act.dataUrl);
+      if (!response.ok) throw Error("读取失败 · " + act.label);
+      blob = await response.blob();
+    }
     if (format === "actions") {
       files.push({path:act.key+".png",bytes:new Uint8Array(await blob.arrayBuffer())});
       continue;
@@ -409,7 +597,7 @@ async function exportActions(format, items, width, height, id) {
         canvas.height = height;
         ctx.drawImage(img,0,0);
         const bytes = encodeGIF(ctx,act,width,height);
-        if (items.length === 1) return [id+"-"+act.key+".gif",new Blob([bytes],{type:"image/gif"})];
+        if (!masks && items.length === 1) return [id+"-"+act.key+".gif",new Blob([bytes],{type:"image/gif"})];
         files.push({path:act.key+".gif",bytes});
       } else {
         canvas.width = width;
@@ -420,21 +608,44 @@ async function exportActions(format, items, width, height, id) {
           const png = await canvasPNG(canvas);
           const path = act.key+"/"+String(i+1).padStart(3,"0")+".png";
           files.push({path,bytes:new Uint8Array(await png.arrayBuffer())});
+          if (mask) {
+            ctx.clearRect(0,0,width,height);
+            ctx.drawImage(mask,-i*width,0);
+            await addPNG("masks/"+path,canvas);
+          }
         }
       }
     } finally {
       img.close();
     }
   }
-  if (format === "sheet") return [id+"-sheet.png",await canvasPNG(canvas)];
+  if (format === "sheet") {
+    if (!maskSheet) return [id+"-sheet.png",await canvasPNG(canvas)];
+    await addPNG(id+"-sheet.png",canvas);
+    await addPNG(id+"-sheet_mask.png",maskSheet);
+  }
   return [id+"-"+format+".zip",zipArchive(files)];
 }
 
 const exportMenu = $("exportMenu");
+$("mergeMount").onchange = () => {
+  $("stripLabel").textContent = !$("mergeOption").hidden && $("mergeMount").checked ? "合成帧条" : "原始帧条";
+};
 $("exportPicks").onclick = () => {
   $("exportStatus").textContent = "";
+  syncMergeOption();
   exportMenu.showModal();
 };
+function syncMergeOption() {
+  const hasRide = [...picks.values()].some(st => isRide(st.act));
+  $("mergeOption").hidden = $("maskOption").hidden = !hasRide;
+  syncMaskOptions();
+  const pending = hasRide && mountSelect.value && !mounted.size;
+  exportMenu.querySelectorAll("[data-format]").forEach(btn => btn.disabled = Boolean(pending));
+  $("mergeMount").disabled = !mounted.size;
+  $("mergeName").textContent = mounted.size ? mountSelect.selectedOptions[0].text : pending ? "正在对齐坐骑…" : "请先选择骑乘对象";
+  $("mergeMount").onchange();
+}
 $("closeExport").onclick = () => exportMenu.close();
 exportMenu.oncancel = e => { if (exportMenu.hasAttribute("aria-busy")) e.preventDefault(); };
 exportMenu.onclick = async e => {
@@ -445,7 +656,12 @@ exportMenu.onclick = async e => {
   buttons.forEach(btn => btn.disabled = true);
   try {
     const items = [...picks.values()].map(st => st.act);
-    const [filename,blob] = await exportActions(format,items,CELL_W,CELL_H,sk.id);
+    const merge = !$("mergeOption").hidden && $("mergeMount").checked && mounted.size;
+    const withMask = !$("maskOption").hidden && $("exportMask").checked;
+    const masks = withMask ? new Map([...picks.values()].filter(st => isRide(st.act))
+      .map(st => [st.act.key,maskImage(st,maskType.value)])) : null;
+    const id = sk.id + (merge ? "-"+mountSelect.value : "") + (withMask ? "-"+maskType.value+"-mask" : "");
+    const [filename,blob] = await exportActions(format,items,CELL_W,CELL_H,id,merge ? mounted : null,masks);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = filename;
@@ -614,6 +830,7 @@ function renderGrid() {
     card.onclick = () => openAction(st);
   }
   updatePicks();
+  $("mountBar").hidden = !stateList.some(st => isRide(st.act));
   if (!stateList.length) grid.textContent = activeCat === "收藏" && !needle ? "当前体型暂无收藏" : "没有匹配的动作";
 }
 

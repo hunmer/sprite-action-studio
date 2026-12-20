@@ -25,6 +25,10 @@ if __name__ == "__main__":
     html = template.read_text(encoding="utf-8")
     css = stylesheet.read_text(encoding="utf-8")
     js = script.read_text(encoding="utf-8")
+    if any(sk["id"] == "64px_3h" for sk in data):
+        for path in (ROOT / "resources/64px_3h/mounts").glob("*.png"):
+            url = "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
+            js = js.replace("/" + path.relative_to(ROOT).as_posix(), url)
     start = js.index("const response = await fetch")
     end = js.index("query.oninput", start)
     payload = json.dumps(data).replace("<", r"\u003c")

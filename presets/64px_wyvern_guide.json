@@ -1,0 +1,235 @@
+{
+  "preset_id": "64px_wyvern_guide",
+  "name": "64px_wyvern_guide",
+  "label": "64px 双足翼龙 · 飞龙素体",
+  "bundled_cache": "resources/64px_wyvern_guide",
+  "three_view": "resources/64px_wyvern_guide/3view/64px_wyvern_guide_3view_1x.png",
+  "default_ref_action": "idle_side",
+  "foot_y": 49,
+  "species_preset": "wyvern",
+  "style_desc": "双足飞龙，前肢为两扇粉色膜翼，蓝头、金角、黄吻、绿色长颈和躯干、紫色长尾、深蓝后足。待机收翼站立，飞行时后腿收起，背向红描边。无骑手。",
+  "grid": {
+    "cell_width": 64,
+    "cell_height": 64,
+    "cols": 12,
+    "rows": 16
+  },
+  "groups": {
+    "base": [
+      "stand_front",
+      "idle_se",
+      "idle_side",
+      "idle_ne",
+      "stand_back",
+      "idle_nw",
+      "idle_w",
+      "idle_sw",
+      "fly_down",
+      "fly_se",
+      "fly_side",
+      "fly_ne",
+      "fly_up",
+      "fly_nw",
+      "fly_w",
+      "fly_sw"
+    ],
+    "idle": [
+      "stand_front",
+      "idle_se",
+      "idle_side",
+      "idle_ne",
+      "stand_back",
+      "idle_nw",
+      "idle_w",
+      "idle_sw"
+    ],
+    "fly": [
+      "fly_down",
+      "fly_se",
+      "fly_side",
+      "fly_ne",
+      "fly_up",
+      "fly_nw",
+      "fly_w",
+      "fly_sw"
+    ],
+    "movement": [
+      "fly_down",
+      "fly_se",
+      "fly_side",
+      "fly_ne",
+      "fly_up",
+      "fly_nw",
+      "fly_w",
+      "fly_sw"
+    ],
+    "diagonal": [
+      "idle_se",
+      "idle_ne",
+      "idle_nw",
+      "idle_sw",
+      "fly_se",
+      "fly_ne",
+      "fly_nw",
+      "fly_sw"
+    ],
+    "core": [
+      "stand_front",
+      "idle_side",
+      "stand_back",
+      "fly_side"
+    ]
+  },
+  "actions": {
+    "stand_front": {
+      "label": "待机·正面",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-0.png",
+      "loop": true,
+      "back": false
+    },
+    "idle_se": {
+      "label": "待机·右前",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-45.png",
+      "loop": true,
+      "back": false
+    },
+    "idle_side": {
+      "label": "待机·右侧",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-90.png",
+      "loop": true,
+      "back": false
+    },
+    "idle_ne": {
+      "label": "待机·右后",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-135.png",
+      "loop": true,
+      "back": true
+    },
+    "stand_back": {
+      "label": "待机·背面",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-180.png",
+      "loop": true,
+      "back": true
+    },
+    "idle_nw": {
+      "label": "待机·左后",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-225.png",
+      "loop": true,
+      "back": true
+    },
+    "idle_w": {
+      "label": "待机·左侧",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-270.png",
+      "loop": true,
+      "back": false
+    },
+    "idle_sw": {
+      "label": "待机·左前",
+      "frame_count": 12,
+      "fps": 6,
+      "strip": "idle/idle-315.png",
+      "loop": true,
+      "back": false
+    },
+    "fly_down": {
+      "label": "飞行·正面",
+      "frame_count": 12,
+      "fps": 14,
+      "strip": "fly/fly-0.png",
+      "loop": true,
+      "back": false
+    },
+    "fly_se": {
+      "label": "飞行·右前",
+      "frame_count": 12,
+      "fps": 14,
+      "strip": "fly/fly-45.png",
+      "loop": true,
+      "back": false
+    },
+    "fly_side": {
+      "label": "飞行·右侧",
+      "frame_count": 12,
+      "fps": 14,
+      "strip": "fly/fly-90.png",
+      "loop": true,
+      "back": false
+    },
+    "fly_ne": {
+      "label": "飞行·右后",
+      "frame_count": 12,
+      "fps": 14,
+      "strip": "fly/fly-135.png",
+      "loop": true,
+      "back": true
+    },
+    "fly_up": {
+      "label": "飞行·背面",
+      "frame_count": 12,
+      "fps": 14,
+      "strip": "fly/fly-180.png",
+      "loop": true,
+      "back": true
+    },
+    "fly_nw": {
+      "label": "飞行·左后",
+      "frame_count": 12,
+      "fps": 14,
+      "strip": "fly/fly-225.png",
+      "loop": true,
+      "back": true
+    },
+    "fly_w": {
+      "label": "飞行·左侧",
+      "frame_count": 12,
+      "fps": 14,
+      "strip": "fly/fly-270.png",
+      "loop": true,
+      "back": false
+    },
+    "fly_sw": {
+      "label": "飞行·左前",
+      "frame_count": 12,
+      "fps": 14,
+      "strip": "fly/fly-315.png",
+      "loop": true,
+      "back": false
+    }
+  },
+  "aliases": {
+    "idle": "idle_side",
+    "fly": "fly_side",
+    "idle_down": "stand_front",
+    "idle_up": "stand_back",
+    "walk_down": "fly_down",
+    "run_down": "fly_down",
+    "walk_se": "fly_se",
+    "run_se": "fly_se",
+    "walk_side": "fly_side",
+    "run_side": "fly_side",
+    "walk_ne": "fly_ne",
+    "run_ne": "fly_ne",
+    "walk_up": "fly_up",
+    "run_up": "fly_up",
+    "walk_nw": "fly_nw",
+    "run_nw": "fly_nw",
+    "walk_w": "fly_w",
+    "run_w": "fly_w",
+    "walk_sw": "fly_sw",
+    "run_sw": "fly_sw"
+  }
+}

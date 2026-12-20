@@ -2,7 +2,7 @@
 name: sprite-action-studio
 description: >-
   精灵动作工坊。用于像素或高清角色的语义色块素体、骨架接入、动作生成与跨骨架迁移、
-  角色换装、红框精灵表打包拆分、透明帧条和 GIF 质检。支持 64px_3h 等预设。
+  风格迁移、形象迁移（角色图与骨架八向图直出透明八向图）、角色换装、红框精灵表打包拆分、透明帧条和 GIF 质检。支持 64px_3h 等预设。
   可用 LibTV 或用户提供的生图方式，离线操作无需生图工具。
 ---
 
@@ -23,6 +23,24 @@ python3 "scripts/sprite_to_mannequin.py" search "idle" --skeleton 64px_3h --sour
 - 本地扩展库默认在 `../sprite-action-library/`，包含 `catalog.json` 和 `<骨架ID>/<动作ID>/<原文件名>.png`。新增动作通过 `commit-action` 入库。预览刷新即生效。需要离线单文件时运行 `python3 "scripts/build_preview_html.py"` 导出 `preview_offline.html`。未安装时可在预览页工具栏点「⬇ 从 GitHub 安装到本地」一键下载：有 git 时 `git clone --depth 1`，无 git 时自动改下 tar.gz 压缩包；已装 git 库时按钮变为「更新本地动作库」执行 `git pull --ff-only`。安装走 `POST /api/install`，进度用 `GET /api/install/status` 轮询（scripts/install_library.py）；重装前旧库会改名保留为同级 `<库名>.bak`。
 - GitHub 源默认使用 [公共动作库](https://github.com/hunmer/sprite-action-library) 的 `main` 分支，无需配置。可在工坊根目录创建 `config.local.json`，例如 `{"repository":"https://github.com/owner/repo","branch":"dev"}`。地址和分支可单独覆盖，缺省或留空使用默认值。自定义公开仓库需沿用相同布局，根目录包含 `catalog.json`。网页选择 GitHub 或搜索加 `--source github`。基础动作始终从本地读取，远程扩展只读。打包、入库使用本地库。
 - 下文命令可从 Tactics 项目通过兼容链接执行，也可直接使用工坊绝对路径。
+
+## 【风格迁移】
+
+凡涉及改变画风（包括形象迁移时同时换风格），若用户尚未明确目标风格，必须先问「你希望迁移到哪种画风？可以描述风格，也可以指定一张风格参考图。」等待回复后再生成。不得仅凭角色原图、骨架或分辨率自行推断。用户已明确指定时无需重复询问。
+
+生成时将确认的目标风格写入提示词，具体描述线条、配色、明暗和细节密度等视觉特征。若仅将角色套用到骨架且不改变画风，沿用下方形象迁移流程。
+
+## 【形象迁移】
+
+用户说「形象迁移」时，以用户角色图为图一、目标骨架八向图为图二，一次生成一张透明八向图。若缺角色图或目标骨架，先补齐。用户指定骨架 ID 时读取 `resources/<骨架ID>/8view.webp`，也可将下方 `--skeleton 64px_3h` 换为 `--guide "自定义八向图.png"`。
+
+```bash
+python3 "scripts/sprite_to_mannequin.py" 形象迁移 --character "角色.png" --skeleton 64px_3h --out-dir "outputs/角色/迁移"
+```
+
+使用已绑定的 LibTV 画布或追加 `--project "画布UUID"`。加 `--dry-run` 可离线检查输入并导出提示词。正式运行使用 Lib Image 2.6 Pro，2K 方图，`background=transparent`。每次使用新目录。
+
+仅交付模型直出的 `8view.png`，禁止抠底或补 Alpha。若透明度或九宫格检查失败，保留 `raw.png` 供检查。交付前对照模板检查八个朝向、头身比、服装和左右配饰，确保中心空白、没有裁切。此单图指令无需拆成逐向试跑，也不适用下文白底兜底规则。
 
 ## 先选择生图方式
 

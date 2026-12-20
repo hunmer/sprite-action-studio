@@ -55,7 +55,27 @@ try {
 </dialog>
 <main>
   <nav id="catButtons" aria-label="动作分类"></nav>
-  <section id="grid" aria-label="动作列表"></section>
+  <div class="action-list">
+    <div id="mountBar" hidden>
+      <label for="mountSelect">骑乘对象</label>
+      <select id="mountSelect">
+        <option value="">仅骑手</option>
+        <option value="auto">按动作匹配</option>
+        <option value="horse">战马</option>
+        <option value="wyvern">飞龙</option>
+      </select>
+      <label><input type="checkbox" id="showMask"> 预览遮罩</label>
+      <select id="maskType" aria-label="遮罩类型">
+        <option value="foreground">前景遮挡</option>
+        <option value="rider">可见骑手</option>
+        <option value="mount">坐骑轮廓</option>
+        <option value="combined">合成轮廓</option>
+      </select>
+      <small id="mountStatus" role="status"></small>
+      <small id="maskHint" hidden>白色为遮罩，其他区域透明。没有前景遮挡的帧为空。</small>
+    </div>
+    <section id="grid" aria-label="动作列表"></section>
+  </div>
 </main>
 <aside id="selection" hidden>
   <span id="pickCount" aria-live="polite"></span>
@@ -66,7 +86,13 @@ try {
 </aside>
 <dialog id="exportMenu" aria-labelledby="exportTitle">
   <div class="heading"><h2 id="exportTitle">导出动作</h2><button id="closeExport" aria-label="关闭导出">✕</button></div>
-  <button data-format="actions">原始帧条 <small>PNG · ZIP</small></button>
+  <label id="mergeOption" hidden><input type="checkbox" id="mergeMount"> 合并骑手与坐骑 <small id="mergeName"></small></label>
+  <div id="maskOption" hidden>
+    <label><input type="checkbox" id="exportMask"> 同时导出遮罩 PNG</label>
+    <select id="exportMaskType" aria-label="导出遮罩类型"></select>
+    <small id="maskInfo" hidden>动作与遮罩一起打包为 ZIP。GIF 附对应的 PNG 遮罩帧条。</small>
+  </div>
+  <button data-format="actions"><span id="stripLabel">原始帧条</span> <small>PNG · ZIP</small></button>
   <button data-format="gif">循环动画 <small>GIF</small></button>
   <button data-format="frames">序列帧 <small>PNG · ZIP</small></button>
   <button data-format="sheet">合并精灵图 <small>PNG · 每行一个动作</small></button>

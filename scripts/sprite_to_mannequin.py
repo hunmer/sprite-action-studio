@@ -39,7 +39,9 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
 import urllib.request
 from typing import Any
 
@@ -775,6 +777,7 @@ def generate_via_libtv(
     pose_ref_path: str = "",
     project_uuid: str = "",
     model: str = "General Image 3",
+    transparent: bool = False,
 ) -> dict[str, Any]:
     pflag = ["-p", project_uuid] if project_uuid else []
     group_id = ensure_group(group_name, project_uuid=project_uuid) if group_name else ""
@@ -805,7 +808,7 @@ def generate_via_libtv(
             "-s", f"resolution={resolution}",
             "-s", "quality=high",
             "-s", "output_format=png",
-            "-s", "background=opaque",
+            "-s", "background=transparent" if transparent else "background=opaque",
         ])
     elif model == "Seedream 5.5":
         cmd.extend([
@@ -823,6 +826,12 @@ def generate_via_libtv(
     print(f"[libtv] CREATED {node_name} -> {nid} (model={model}, ratio={ratio}, res={resolution})", flush=True)
 
     run_cli(["libtv", "node", nid, *pflag, *gflag, "--run"])
+    if transparent:
+        with tempfile.TemporaryDirectory() as folder:
+            run_cli(["libtv", "download", "-n", nid, *pflag, "--watermark", "false", "-o", folder])
+            [download] = Path(folder).glob("*.png")
+            shutil.move(str(download), raw_out_path)
+        return {"nodeKey": nid, "refNodeKey": ref_node}
     node_info = parse_last_json(run_cli(["libtv", "node", nid, *pflag, *gflag]))
     url = find_img_url(node_info)
     if not url:
@@ -838,6 +847,62 @@ def generate_via_libtv(
 # ---------------------------------------------------------------------------
 # Subcommand 1: list
 # ---------------------------------------------------------------------------
+
+def check_turnaround(path: Path) -> None:
+    with Image.open(path) as im:
+        if im.format != "PNG" or im.mode != "RGBA" or im.width != im.height:
+            raise ValueError(f"需要方形原生 RGBA PNG，原图保留在 {path}")
+        alpha = np.asarray(im.getchannel("A"))
+    # Check the interior of each slot so hair and props can cross grid boundaries.
+    for i, row in enumerate(np.array_split(alpha, 3)):
+        for j, cell in enumerate(np.array_split(row, 3, axis=1)):
+            h, w = cell.shape
+            core = cell[h//5:4*h//5, w//5:4*w//5]
+            if (i, j) == (1, 1):
+                valid = np.mean(core <= 2) > 0.99
+            else:
+                valid = np.mean(cell == 0) > 0.05 and np.mean(core >= 128) > 0.01
+            if not valid:
+                raise ValueError(f"第 {i+1} 行第 {j+1} 列透明度或布局异常，原图保留在 {path}")
+
+
+def cmd_appearance(args: argparse.Namespace) -> None:
+    guide = args.guide
+    if args.skeleton:
+        _, preset = load_preset(args.skeleton)
+        guide = Path(resolve_skill_path(preset["bundled_cache"])) / "8view.webp"
+    for source in (args.character, guide):
+        with Image.open(source) as im:
+            if source == guide and im.width != im.height:
+                raise ValueError("骨架八向图必须为方形")
+            im.verify()
+    out = args.out_dir
+    out.mkdir(parents=True, exist_ok=True)
+    raw, result = out / "raw.png", out / "8view.png"
+    if result.exists() or raw.exists():
+        raise ValueError("输出目录已有成图或原图，请使用新目录")
+    prompt = """图一 {{REF_NODE}} 是角色形象，图二 {{POSE_NODE}} 是目标骨架八向模板。
+逐个替换图二的八个素体。严格沿用图二的头身比、肢体长度、姿势、朝向、落脚点、大小和画风。
+从图一保留五官、发型、服装、配色、武器和配饰，随身体转动，左右佩戴关系不变。禁止复制素体色块。
+隐形九宫格，上排左后45°、正背、右后45°，中排正左侧、完全留空、正右侧，下排左前45°、正面、右前45°。
+恰好八个完整独立全身像，彼此分离，无裁切。直接输出原生透明 RGBA PNG，所有背景 Alpha=0，
+人物主体不透明，保留边缘透明度。禁止白底、棋盘格、阴影、文字、格线及其他装饰。"""
+    if args.skeleton == "64px_3h":
+        prompt = """最高优先级：绘制严格三头身 Q 版低分辨率像素游戏精灵，像图二一样明显的大头、短身、短腿。
+每个角色从发顶到下巴占全高 1/3，下巴到腰带占 1/3，腰带到脚底占 1/3。不可采用图一的写实身材或画风。
+用清晰可见的方块像素、黑色像素轮廓和简洁分色，禁止写实插画和细密笔触。上排左右均须露出大部分后脑与背部，不露眼睛。下排正面与两个前斜面必须清楚画出两只深色像素眼睛和眉毛，中排侧面各一只眼睛，禁止空白脸。
+""" + prompt
+    (out / "prompt.txt").write_text(prompt.replace("{{REF_NODE}}", "").replace("{{POSE_NODE}}", ""), encoding="utf-8")
+    print(f"图一 {args.character}\n图二 {guide}\n提示词 {out / 'prompt.txt'}")
+    if args.dry_run:
+        return
+    generate_via_libtv(str(args.character), f"形象迁移-{time.time_ns()}", prompt,
+                       "1:1", "2K", "", "", str(raw), pose_ref_path=str(guide),
+                       project_uuid=args.project, model="Lib Image 2.6 Pro", transparent=True)
+    check_turnaround(raw)
+    raw.rename(result)
+    print(result)
+
 
 def cmd_skeletons(_args: argparse.Namespace) -> None:
     skels = list_available_skeletons()
@@ -1530,17 +1595,22 @@ def row_actions(args: argparse.Namespace) -> None:
         if len(descriptions) != args.rows or data["frames"] != args.frames:
             raise ValueError("--rows and --frames must match rows.json")
     else:
-        descriptions = args.row_desc or action_variations(args, args.rows, per_row=True)
+        descriptions = args.row_desc or [args.desc] * args.rows
         with open(plan, "w", encoding="utf-8") as f:
             json.dump(dict(frames=args.frames, descriptions=descriptions), f, ensure_ascii=False, indent=2)
+    fixed = bool(getattr(args, "pose_ref", None)) or not args.row_desc
+    row_rule = (
+        "每行按同一参考动作从第一帧起逐列复刻，保持姿势、步幅、重心、朝向及手脚时序一致。"
+        "禁止错帧、换腿、镜像或调整动作幅度，仅允许像素描边和明暗细节有差异。"
+        if fixed else "各行按指定的分行动作描述绘制。"
+    )
     options = vars(args).copy()
     options.update(
         frames=args.frames * args.rows, grid=f"{args.frames}x{args.rows}",
         no_auto_pose_ref=True, row_descriptions=descriptions,
         split=",".join(f"v{i+1:02d}:{args.frames}" for i in range(args.rows)),
-        desc=(f"{args.desc}\n每一行独立演绎一个完整动作，每行从左到右恰好 {args.frames} 帧，"
-              "每行重新起势，收势必须在本行结束。参考图仅约束网格、外观、比例与单层描边，"
-              "各行姿态和发力轨迹必须明显不同。严禁跨行续画、换行折叠或增减列数。\n"
+        desc=(f"{args.desc}\n每行从左到右恰好 {args.frames} 帧。{row_rule}"
+              "严禁跨行续画、换行折叠或增减列数。\n"
               + "\n".join(f"第 {i+1} 行：{desc}" for i, desc in enumerate(descriptions))),
     )
     cmd_new_action(argparse.Namespace(**options))
@@ -1627,7 +1697,7 @@ def cmd_new_action(args: argparse.Namespace) -> None:
     if getattr(args, "row_descriptions", None):
         ratio = "auto"
         for r in range(rows):
-            samples = ref_strips_cells[r % len(ref_strips_cells)]
+            samples = ref_strips_cells[0 if not getattr(args, "row_desc", None) or getattr(args, "pose_ref", None) else r % len(ref_strips_cells)]
             for c in range(cols):
                 tile = Image.fromarray(samples[c % len(samples)]).resize((cell_w * up, cell_h * up), Image.NEAREST)
                 ref_plate.paste(tile, (c * cell_w * up, r * cell_h * up), tile)
@@ -2683,7 +2753,22 @@ def main() -> None:
     p_init.add_argument("--force-install", action="store_true", help="Install into presets/ & resources/ even if QA gate reports failures")
     p_init.add_argument("--out-dir", default="", help="Working/staging directory (default: gen/mannequin/init_<skeleton>)")
 
+    appearance = sub.add_parser("transfer-appearance", aliases=["形象迁移"], help="角色图 + 骨架八向图直出透明八向 PNG")
+    appearance.add_argument("--character", required=True, type=Path)
+    target = appearance.add_mutually_exclusive_group(required=True)
+    target.add_argument("--skeleton", help="内置骨架 ID")
+    target.add_argument("--guide", type=Path, help="自定义骨架八向图")
+    appearance.add_argument("--out-dir", required=True, type=Path)
+    appearance.add_argument("--project", default="", help="LibTV 画布 UUID")
+    appearance.add_argument("--dry-run", action="store_true", help="离线检查双图并导出提示词")
+
     args = ap.parse_args()
+    if args.command in {"形象迁移", "transfer-appearance"}:
+        try:
+            cmd_appearance(args)
+        except (OSError, ValueError, RuntimeError) as exc:
+            ap.error(str(exc))
+        return
     if args.command in {"new-action", "convert-sheet", "migrate-actions", "init-skeleton"}:
         prepare = "build_only" if args.command == "migrate-actions" else "dry_run"
         if not args.repostprocess and not getattr(args, prepare) and not shutil.which("libtv"):
