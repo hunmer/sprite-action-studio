@@ -60,7 +60,77 @@ def profile_wing(frame, i):
     shoulder = (27, [31,31,32,0,0,0,0,0,0,27,29,30][i])
     angle = [36,34,38,0,0,0,0,0,0,12,38,36][i]
     near = near.rotate(-angle, center=shoulder, resample=Image.Resampling.NEAREST)
-    return Image.alpha_composite(frame, near), near.getchannel("A")
+    foreground = near.getchannel("A")
+    if i in (0, 1, 2, 10, 11):
+        # The raised membrane hides the thigh. Continue its mask across the
+        # saddle and flank so the boot cannot peek out below the wing root.
+        y = shoulder[1]
+        ImageDraw.Draw(foreground).polygon(
+            [(28, y), (38, y-2), (41, y+8), (38, y+12), (29, y+12)], 255
+        )
+    return Image.alpha_composite(frame, near), foreground
+
+
+def rear_wing(frame, i):
+    """Restore the foreshortened near wing across the rear diagonal upstroke.
+
+    Right-rear pixel coordinates: shoulder, elbow, wrist, tip, two fingers,
+    trailing edge and root. Frames 11 and 3 join the existing downstroke.
+    """
+    poses = {
+        10: [(37,31),(40,28),(47,26),(52,27),(46,37),(40,43),(34,39),(32,34)],
+        11: [(37,31),(38,26),(42,22),(48,18),(47,31),(42,39),(35,43),(32,35)],
+        0:  [(37,32),(37,26),(39,19),(43,12),(45,27),(43,37),(36,44),(32,35)],
+        1:  [(37,32),(38,26),(40,20),(44,14),(46,29),(43,38),(36,44),(32,35)],
+        2:  [(38,31),(41,28),(46,25),(51,25),(46,37),(40,44),(34,40),(32,35)],
+    }
+    if i not in poses:
+        # On the downstroke the far wing passes behind the tail. Expose its
+        # trailing tips below the tail without masking the rider or the feet.
+        tips = {
+            5: [(11,48),(17,46),(22,45)],
+            6: [(13,52),(19,50),(24,47)],
+            7: [(14,52),(20,50),(24,47)],
+            8: [(13,47),(19,46),(23,44)],
+        }
+        if i in tips:
+            a,b,c = tips[i]
+            far = Image.new("RGBA",frame.size)
+            pen = ImageDraw.Draw(far)
+            joint = (26,32)
+            notch = (a[0]+5,a[1]-4)
+            pen.polygon([joint,(11,41),a,notch,b,c,(30,34)],"#762333","#16172b")
+            pen.polygon([joint,(13,41),(a[0]+1,a[1]-3),notch],"#923237")
+            pen.line([joint,b],"#461931",2)
+            pen.line([(11,41),a],"#173646",2)
+            frame = Image.alpha_composite(far,frame)
+        return frame, Image.new("L",frame.size)
+    shoulder, elbow, wrist, tip, f1, f2, edge, root = poses[i]
+    near = Image.new("RGBA",frame.size)
+    pen = ImageDraw.Draw(near)
+    ink = "#16172b"
+    pen.polygon([root,shoulder,elbow,wrist,edge], "#702234")
+    fingers = [tip,f1,f2,edge,root]
+    shades = ["#bd563b","#ae4436","#a03735","#8d2c32","#702033"]
+    for n,(a,b) in enumerate(zip(fingers,fingers[1:])):
+        notch = tuple(round(.42*(u+v)+.16*w) for u,v,w in zip(a,b,wrist))
+        pen.polygon([wrist,a,notch],shades[n])
+        pen.polygon([wrist,notch,b],shades[n+1])
+        pen.line([a,notch,b],ink)
+        pen.line([wrist,a],"#70263a")
+        pen.line([wrist,a],"#48223b")
+    pen.line([edge,root,shoulder],ink)
+    for width,col in [(5,ink),(3,"#104453"),(1,"#288184")]:
+        pen.line([shoulder,elbow,wrist],col,width,joint="curve")
+    pen.line([wrist,tip],ink,3)
+    pen.line([wrist,tip],"#227279")
+    pen.line([wrist,(wrist[0]-1,wrist[1]-2)],ink,2)
+    pen.point((wrist[0],wrist[1]-1),"#dbb076")
+    result = Image.alpha_composite(frame,near)
+    mask = near.getchannel("A")
+    # Fill the saddle-side gap behind the trailing edge, including the boot.
+    ImageDraw.Draw(mask).polygon([root,shoulder,(43,35),(43,46),(32,46)],255)
+    return result, mask
 
 
 def masks(action, view, i, mount, rider):
@@ -140,6 +210,9 @@ def build():
                     surface, clip = masks(motion,base,i,frame,rider.crop(box))
                     if motion == "fly" and base == "left":
                         frame, wing = profile_wing(frame, i)
+                        surface = ImageChops.lighter(surface, wing)
+                    if motion == "fly" and base == "ne":
+                        frame, wing = rear_wing(frame, i)
                         surface = ImageChops.lighter(surface, wing)
                     layers = [frame]
                     for alpha in (surface, clip):
