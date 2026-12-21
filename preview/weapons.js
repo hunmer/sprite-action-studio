@@ -39,6 +39,43 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
   catch { writable = false; }
   let actions, item, action, body, sprite, track, defaults, index, drag, last, running, request = 0;
   let mode = "move";
+  let fxMode = false, fx;
+  const fxInputs = $("fxTools").querySelectorAll("[data-fx]");
+  const effects = db.effects ??= {};
+  const fxKey = () => item[0]+"/"+action.key;
+  function syncFX() {
+    for (const input of fxInputs) {
+      const key = input.dataset.fx;
+      if (key==="hit" || key==="duration") input.max = track.length;
+      input.value = fx[key];
+      if (input.type==="range") input.nextElementSibling.textContent = fx[key]+(key==="scale" ? "%" : "");
+    }
+    $("fxPNG").disabled = fx.type==="none";
+  }
+  function updateFX() {
+    effects[fxKey()] = fx;
+    syncFX();
+    track.forEach((_,i) => thumbnail(i));
+    draw();
+    if (!drag) persist();
+  }
+  for (const input of fxInputs) {
+    input[input.type==="number" ? "onchange" : "oninput"] = () => {
+      if (!track) return;
+      const key = input.dataset.fx;
+      fx[key] = input.type==="number" || input.type==="range"
+        ? Math.max(+input.min,Math.min(+input.max,Math.round(+input.value))) : input.value;
+      if (!running) index = fx.hit-1;
+      updateFX();
+    };
+  }
+  $("fxReset").onclick = () => {
+    if (!track) return;
+    fx = weaponFX.preset(item[0],action);
+    index = fx.hit-1;
+    updateFX();
+  };
+  $("fxSolo").onchange = draw;
   const available = key => actions.find(a => a.key === key);
   const records = () => db[item[0]];
   function persist() {
@@ -113,6 +150,7 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
     timeline.replaceChildren();
     $("weaponCount").textContent = "…";
     $("saveWeapon").disabled = true;
+    $("fxPNG").disabled = true;
     status.textContent = "加载中…";
     try {
       const loaded = await Promise.all([loadLayer(action.dataUrl),loadLayer(url(item[0]))]);
@@ -125,14 +163,18 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
       defaults = Array.from({length:action.frames},(_,i) => preset(data,i));
       const saved = records()[action.key];
       track = records()[action.key] = defaults.map((p,i) => saved?.[i] ?? structuredClone(p));
+      fx = effects[fxKey()] || weaponFX.preset(item[0],action);
+      fx.hit = Math.min(track.length,fx.hit);
+      fx.duration = Math.min(track.length,fx.duration);
+      syncFX();
       track.forEach((p,i) => {
         const btn = document.createElement("button");
-        btn.append(canvas(size,size),canvas(64,64),String(i+1));
+        btn.append(canvas(size,size),canvas(size,size),String(i+1));
         btn.onclick = () => seek(i);
         timeline.append(btn);
         thumbnail(i);
       });
-      index = 0;
+      index = fxMode ? fx.hit-1 : 0;
       last = performance.now();
       draw();
       $("saveWeapon").disabled = false;
@@ -147,6 +189,10 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
     const ctx = target.getContext("2d"), p = track[i];
     ctx.clearRect(0,0,size,size);
     ctx.imageSmoothingEnabled = false;
+    if (layer === "effect") {
+      weaponFX.draw(ctx,fx,track,i,item,pad);
+      return;
+    }
     if (layer === "combined") ctx.drawImage(body,i*64,0,64,64,pad,pad,64,64);
     if (layer !== "mask") {
       ctx.save();
@@ -169,17 +215,17 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
       fg.fillRect(0,0,64,64);
     }
     fg.globalCompositeOperation = "source-over";
-    const offset = target.width === 64 ? 0 : pad;
-    ctx.drawImage(foreground,offset,offset);
+    if (layer==="combined") weaponFX.draw(ctx,fx,track,i,item,pad);
+    ctx.drawImage(foreground,pad,pad);
   }
   function thumbnail(i) {
     const [combined,mask] = timeline.children[i].children;
     render(combined,i);
-    render(mask,i,"mask");
+    render(mask,i,fxMode ? "effect" : "mask");
   }
   function draw() {
     if (!track) return;
-    render(board,index,"combined",$("weaponOverlay").checked);
+    render(board,index,fxMode && $("fxSolo").checked ? "effect" : "combined",!fxMode && $("weaponOverlay").checked);
     const p = track[index];
     controls.forEach((input,j) => input.value = [p.x,p.y,p.angle][j]);
     $("degrees").textContent = p.angle+"°";
@@ -201,7 +247,8 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
     if (!track) return;
     setPlaying(false);
     change(track[index]);
-    thumbnail(index);
+    if (index===fx.hit-1 && fx.type!=="none") track.forEach((_,i) => thumbnail(i));
+    else thumbnail(index);
     draw();
     if (!drag) persist();
   }
@@ -214,6 +261,14 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
   function stroke(e) {
     if (!drag || drag.id !== e.pointerId) return;
     const {x,y} = point(e);
+    if (fxMode) {
+      setPlaying(false);
+      fx.x = Math.max(-64,Math.min(64,fx.x+x-drag.x));
+      fx.y = Math.max(-64,Math.min(64,fx.y+y-drag.y));
+      Object.assign(drag,{x,y});
+      updateFX();
+      return;
+    }
     edit(p => {
       if (drag.rotate) p.angle = Math.round(Math.atan2(x-p.x,p.y-y)*180/Math.PI);
       else if (mode === "move") {
@@ -281,7 +336,8 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
     choose(item,key);
   };
   $("unbind").onclick = () => {
-    if (!confirm("解除「"+action.label+"」绑定并删除该动作的摆放和遮罩？")) return;
+    if (!confirm("解除「"+action.label+"」绑定并删除该动作的摆放、遮罩和特效设置？")) return;
+    delete effects[fxKey()];
     if (action.key === backKey) records()[backKey] = false;
     else delete records()[action.key];
     persist();
@@ -296,34 +352,60 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
     $("armory").append(btn);
   }
 
+  function sheet(layer,cols) {
+    const result = canvas(size*cols,size*Math.ceil(track.length/cols));
+    const ctx = result.getContext("2d"), frame = canvas(size,size);
+    track.forEach((_,i) => {
+      render(frame,i,layer);
+      ctx.drawImage(frame,i%cols*size,Math.floor(i/cols)*size);
+    });
+    return result;
+  }
+  function download(blob,name) {
+    const link = document.createElement("a");
+    link.download = name;
+    link.href = URL.createObjectURL(blob);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href),10000);
+  }
+  $("fxPNG").onclick = async () => {
+    if (!track) return;
+    const name = item[0]+"-"+action.key+"-effect.png";
+    try {
+      download(await canvasPNG(sheet("effect",Math.ceil(Math.sqrt(track.length)))),name);
+    } catch { status.textContent = "特效精灵图导出失败"; }
+  };
   $("saveWeapon").onclick = async () => {
     if (!track) return;
     const name = item[0]+"-"+action.key;
-    const metadata = {weapon:item[0],pivot:item.slice(2,4),flipX:item[0]==="bow",action:action.key,fps:action.fps,size,pad,frames:track};
+    const metadata = {weapon:item[0],pivot:item.slice(2,4),flipX:item[0]==="bow",action:action.key,fps:action.fps,size,pad,frames:track,effect:fx};
     const files = [{path:"track.json",bytes:new TextEncoder().encode(JSON.stringify(metadata))}];
     try {
-      const strips = ["combined","weapon","mask"].map(layer => {
-        const strip = canvas(size*track.length,size), frame = canvas(size,size);
-        track.forEach((_,i) => {
-          render(frame,i,layer);
-          strip.getContext("2d").drawImage(frame,i*size,0);
-        });
-        return {layer,strip};
-      });
+      const layers = ["combined","weapon","mask"];
+      if (fx.type!=="none") layers.push("effect");
+      const strips = layers.map(layer => ({layer,strip:sheet(layer,track.length)}));
       for (const {layer,strip} of strips) {
         const blob = await canvasPNG(strip);
         files.push({path:layer+".png",bytes:new Uint8Array(await blob.arrayBuffer())});
       }
-      const link = document.createElement("a");
-      link.download = name+".zip";
-      link.href = URL.createObjectURL(zipArchive(files));
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href),10000);
+      download(zipArchive(files),name+".zip");
     } catch { status.textContent = "导出失败，请检查动作图片是否可读取"; }
   };
   let sourceActions;
   return {
-    show(list) {
+    show(list,showFX) {
+      if (fxMode !== showFX) {
+        fxMode = showFX;
+        $("weaponTools").hidden = fxMode;
+        $("fxTools").hidden = !fxMode;
+        $("weapons").classList.toggle("fx",fxMode);
+        timeline.setAttribute("aria-label",fxMode ? "合成与特效序列帧" : "合成与遮罩序列帧");
+        if (track && list===sourceActions) {
+          if (fxMode && !running) index = fx.hit-1;
+          track.forEach((_,i) => thumbnail(i));
+          draw();
+        }
+      }
       if (list === sourceActions) return;
       sourceActions = list;
       const idle = list?.find(a => a.key === "idle_left" || a.aliases.includes("idle_left"));

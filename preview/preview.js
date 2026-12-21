@@ -218,6 +218,7 @@ const groups = {
 };
 const category = act => Object.keys(groups).find(k => groups[k].includes(act.category)) || act.category;
 const icons = {
+  特效:"M7 0l2 6 6 2-6 2-2 6-2-6-5-2 5-2zM13 0l1 2 2 1-2 1-1 2-1-2-2-1 2-1z",
   武器:"M1 1h4l4 5-2 2-6-4zm14 0v4l-5 5 2 2-2 1-2-2-4 4-2-2 4-4-2-2 2-1 2 2zM12 11l3 2-2 2-2-3z",
   收藏:"M8 0l2.4 5 5.6.8-4 4 1 5.7-5-2.7-5 2.7 1-5.7-4-4L5.6 5z",
   全部:"M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z",
@@ -259,10 +260,10 @@ function selectSkeleton(item) {
   });
   activeCat = "全部";
   const cats = new Set(ACTIONS.map(category));
-  if (sk.id === "64px_3h") cats.add("武器");
+  if (sk.id === "64px_3h") cats.add("武器").add("特效");
   const tabs = $("catButtons");
   tabs.replaceChildren();
-  for (const c of ["全部","收藏",...new Set(["武器",...Object.keys(groups),...cats])]) {
+  for (const c of ["全部","收藏",...new Set(["武器","特效",...Object.keys(groups),...cats])]) {
     if (c !== "全部" && c !== "收藏" && !cats.has(c)) continue;
     const btn = document.createElement("button");
     const path = Object.hasOwn(icons,c) ? icons[c] : icons.全部;
@@ -815,10 +816,10 @@ function renderGrid() {
   const grid = $("grid");
   grid.replaceChildren();
   stateList.length = 0;
-  const editing = activeCat === "武器" && sk.id === "64px_3h";
+  const editing = ["武器","特效"].includes(activeCat) && sk.id === "64px_3h";
   $("weapons").hidden = !editing;
   query.disabled = editing;
-  weapons.show(editing ? ACTIONS : null);
+  weapons.show(editing ? ACTIONS : null, activeCat === "特效");
   if (editing) {
     $("mountBar").hidden = $("selection").hidden = true;
     return;
@@ -1149,7 +1150,7 @@ sandboxPanel.onclose = () => {
 };
 
 function loop(now) {
-  if (playing && activeCat === "武器") weapons.tick(now, speed);
+  if (playing && !$("weapons").hidden) weapons.tick(now, speed);
   if (comparison.open && lastTime) {
     showProgress((progress + Math.max(0,now-lastTime)*speed/duration) % 1);
     lastTime = now;

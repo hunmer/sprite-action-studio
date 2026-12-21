@@ -75,23 +75,53 @@ try {
             <button id="weaponZoom" aria-pressed="false">放大</button>
           </div>
         </div>
-        <div id="weaponTools">
-          <h3>逐帧调整</h3>
-          <div class="weapon-row" id="weaponModes">
-            <button value="move">移动</button><button value="draw">画笔</button><button value="erase">橡皮</button>
+        <div class="editor-tools">
+          <div id="fxTools" hidden>
+            <h3>特效参数</h3>
+            <label>类型 <select id="fxType" data-fx="type">
+              <option value="none">无特效</option>
+              <option value="slash">弧光斩</option>
+              <option value="thrust">贯穿突刺</option>
+              <option value="slam">震地重击</option>
+              <option value="arrow">流光箭</option>
+              <option value="magic">星环魔法</option>
+              <option value="spark">冲击火花</option>
+            </select></label>
+            <label>主色 <input type="color" data-fx="color"></label>
+            <label>释放帧 <input type="range" min="1" data-fx="hit"><span></span></label>
+            <label>持续帧 <input type="range" min="1" data-fx="duration"><span></span></label>
+            <label>大小 <input type="range" min="30" max="180" step="5" data-fx="scale"><span></span></label>
+            <label>火花 <input type="range" min="0" max="36" data-fx="sparks"><span></span></label>
+            <div class="weapon-row">
+              <label>X <input type="number" min="-64" max="64" data-fx="x"></label>
+              <label>Y <input type="number" min="-64" max="64" data-fx="y"></label>
+            </div>
+            <small>拖动画布微调偏移。深色帧条为独立特效层。</small>
+            <label><input type="checkbox" id="fxSolo"> 仅看特效</label>
+            <div class="weapon-row">
+              <button id="fxReset">恢复预设</button>
+              <button id="fxPNG" class="orange">特效 PNG</button>
+            </div>
           </div>
-          <small>拖动武器，右键拖动旋转。涂过的素体显示在武器前。</small>
-          <div class="weapon-row">
-            <label>X <input type="number" id="weaponX" min="-32" max="95"></label>
-            <label>Y <input type="number" id="weaponY" min="-32" max="95"></label>
+          <div id="weaponTools">
+            <h3>逐帧调整</h3>
+            <div class="weapon-row" id="weaponModes">
+              <button value="move">移动</button><button value="draw">画笔</button><button value="erase">橡皮</button>
+            </div>
+            <small>拖动武器，右键拖动旋转。涂过的素体显示在武器前。</small>
+            <div class="weapon-row">
+              <label>X <input type="number" id="weaponX" min="-32" max="95"></label>
+              <label>Y <input type="number" id="weaponY" min="-32" max="95"></label>
+            </div>
+            <label>角度 <input type="range" min="-180" max="180" id="weaponAngle"><span id="degrees"></span></label>
+            <label>笔刷 <select id="weaponBrush"><option>1</option><option selected>3</option><option>5</option><option>9</option></select> px</label>
+            <label><input type="checkbox" id="weaponOverlay"> 显示遮罩</label>
+            <div class="weapon-row">
+              <button id="clearMask">清空遮罩</button><button id="resetPose">重置本帧</button>
+              <button id="unbind">解除绑定</button>
+            </div>
           </div>
-          <label>角度 <input type="range" min="-180" max="180" id="weaponAngle"><span id="degrees"></span></label>
-          <label>笔刷 <select id="weaponBrush"><option>1</option><option selected>3</option><option>5</option><option>9</option></select> px</label>
-          <label><input type="checkbox" id="weaponOverlay"> 显示遮罩</label>
-          <div class="weapon-row">
-            <button id="clearMask">清空遮罩</button><button id="resetPose">重置本帧</button>
-            <button id="unbind">解除绑定</button><button id="saveWeapon" class="orange">导出 ZIP</button>
-          </div>
+          <button id="saveWeapon" title="导出当前动作的所有图层和参数">导出 ZIP</button>
           <small id="weaponStatus" role="status"></small>
         </div>
       </div>
@@ -163,6 +193,7 @@ try {
     <output id="counter"></output>
   </div>
 </dialog>
+<script src="/preview/effects.js"></script>
 <script src="/preview/weapons.js"></script>
 <script src="/preview/preview.js"></script>
 </body>

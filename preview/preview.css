@@ -188,12 +188,12 @@ body:has(#loading:not([hidden])) {display:flex; flex-direction:column; min-heigh
 #weaponBoard.zoom {transform:scale(2)}
 body[data-bg=dark] #weaponBoard {background:#202943}
 body[data-bg=light] #weaponBoard {background:#fff9e9}
-.weapon-row,#weaponTools>label {display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.weapon-row,.editor-tools label {display:flex; gap:8px; align-items:center; flex-wrap:wrap}
 .weapon-stage .weapon-row {justify-content:center}
-#weaponTools {display:grid; gap:12px; align-content:start}
+.editor-tools,.editor-tools>div:not([hidden]) {display:grid; gap:12px; align-content:start}
 #weaponTools h3 {margin:0}
-#weaponTools small {color:var(--muted); line-height:1.6}
-#weaponTools input[type=number] {width:66px; border:2px solid var(--edge); border-radius:7px; padding:5px; background:var(--paper)}
+.editor-tools small {color:var(--muted); line-height:1.6}
+.editor-tools input[type=number] {width:66px; border:2px solid var(--edge); border-radius:7px; padding:5px; background:var(--paper)}
 #weaponAngle {flex:1; min-width:60px; width:80px}
 #weapons input {accent-color:var(--orange)}
 #weaponFrames {display:flex; position:relative; overflow:auto; margin-top:16px; padding-bottom:8px; gap:6px}
@@ -203,7 +203,8 @@ body[data-bg=light] #weaponBoard {background:#fff9e9}
 #weaponFrames canvas+canvas {background:#263956; border-radius:5px; height:40px; object-fit:contain}
 @media(max-width:1100px) {
  .weapon-layout {grid-template-columns:210px 1fr}
- #weaponTools {grid-column:1/-1; display:flex; align-items:center; flex-wrap:wrap}
+ .editor-tools {grid-column:1/-1}
+ .editor-tools,.editor-tools>div:not([hidden]) {display:flex; align-items:center; flex-wrap:wrap}
 }
 @media(max-width:650px) {
  .weapon-layout {grid-template-columns:1fr}
@@ -212,3 +213,13 @@ body[data-bg=light] #weaponBoard {background:#fff9e9}
  #bindings {display:flex; flex-wrap:wrap}
 }
 .weapon-layout > * {min-width:0}
+#fxTools label {flex-wrap:nowrap}
+#fxTools input[type=range] {min-width:65px; width:100px; flex:1}
+#fxTools input[type=color] {width:60px; height:30px; cursor:pointer; padding:1px}
+#fxTools span {min-width:42px; text-align:right; font-variant-numeric:tabular-nums}
+#weapons.fx #weaponBoard {cursor:move!important}
+#weapons.fx #weaponFrames canvas+canvas {height:74px}
+#weapons:not(.fx) #weaponFrames canvas+canvas {object-fit:cover; object-position:center 75%}
+#weapons.fx .weapon-stage {background:#192945; color:#e0edff}
+#weapons.fx .weapon-row button:not(.orange) {color:var(--ink)}
+#weapons.fx .weapon-view {background:repeating-conic-gradient(#ffffff08 0 25%,transparent 0 50%) 0/6.25% 6.25%}
