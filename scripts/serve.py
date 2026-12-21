@@ -16,8 +16,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply("text/html", (ROOT / "preview/preview.html").read_bytes())
         if path == "/preview/preview.css":
             return self.reply("text/css", (ROOT / "preview/preview.css").read_bytes())
-        if path == "/preview/preview.js":
-            return self.reply("text/javascript", (ROOT / "preview/preview.js").read_bytes())
+        if path in ("/preview/preview.js", "/preview/weapons.js"):
+            return self.reply("text/javascript", (ROOT / path[1:]).read_bytes())
         if path == "/api/actions":
             source = parse_qs(url.query).get("source", ["local"])[0]
             try:

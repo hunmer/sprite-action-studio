@@ -170,3 +170,45 @@ body:has(#loading:not([hidden])) {display:flex; flex-direction:column; min-heigh
 #exportMenu [data-format] {display:flex; align-items:center; justify-content:space-between; padding:14px}
 #exportMenu small {font-size:13px; font-weight:500}
 #exportStatus:empty {display:none}
+
+/* 三头身武器编辑器 */
+#weapons {font-size:15px}
+.weapon-layout {display:grid; grid-template-columns:minmax(205px,1fr) minmax(300px,2fr) minmax(215px,1fr); gap:16px}
+#weapons h3 {margin:0 0 10px}
+#weapons button,#weapons select {font-size:14px; padding:5px 9px; min-height:36px; border-width:2px; border-radius:10px; box-shadow:0 2px var(--muted)}
+#armory {display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-bottom:18px}
+#armory button {background:var(--paper); padding:6px 0}
+#armory button[aria-pressed=true] {background:var(--chosen); outline:3px solid var(--orange); outline-offset:-3px}
+#armory img {display:block; height:50px; width:auto; margin:0 auto 4px; image-rendering:pixelated}
+#bindings {display:grid; gap:6px; max-height:128px; overflow:auto; padding-bottom:4px}
+#bindAction {width:100%; margin-top:6px}
+.weapon-stage {display:grid; align-content:center; gap:8px; padding:8px; background:var(--chosen); border:var(--line); border-radius:18px}
+.weapon-view {overflow:hidden; width:min(100%,54vh); margin:auto}
+#weaponBoard {width:100%; touch-action:none; cursor:move; background:repeating-conic-gradient(#637f9f14 0 25%,transparent 0 50%) 0/6.25% 6.25%}
+#weaponBoard.zoom {transform:scale(2)}
+body[data-bg=dark] #weaponBoard {background:#202943}
+body[data-bg=light] #weaponBoard {background:#fff9e9}
+.weapon-row,#weaponTools>label {display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.weapon-stage .weapon-row {justify-content:center}
+#weaponTools {display:grid; gap:12px; align-content:start}
+#weaponTools h3 {margin:0}
+#weaponTools small {color:var(--muted); line-height:1.6}
+#weaponTools input[type=number] {width:66px; border:2px solid var(--edge); border-radius:7px; padding:5px; background:var(--paper)}
+#weaponAngle {flex:1; min-width:60px; width:80px}
+#weapons input {accent-color:var(--orange)}
+#weaponFrames {display:flex; position:relative; overflow:auto; margin-top:16px; padding-bottom:8px; gap:6px}
+#weaponFrames button {flex:none; padding:3px; background:var(--paper)}
+#weaponFrames button.orange {background:var(--orange)}
+#weaponFrames canvas {width:74px; height:74px}
+#weaponFrames canvas+canvas {background:#263956; border-radius:5px; height:40px; object-fit:contain}
+@media(max-width:1100px) {
+ .weapon-layout {grid-template-columns:210px 1fr}
+ #weaponTools {grid-column:1/-1; display:flex; align-items:center; flex-wrap:wrap}
+}
+@media(max-width:650px) {
+ .weapon-layout {grid-template-columns:1fr}
+ #armory {display:flex; overflow:auto; padding-bottom:6px}
+ #armory button {min-width:68px}
+ #bindings {display:flex; flex-wrap:wrap}
+}
+.weapon-layout > * {min-width:0}

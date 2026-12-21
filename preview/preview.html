@@ -56,6 +56,47 @@ try {
 <main>
   <nav id="catButtons" aria-label="动作分类"></nav>
   <div class="action-list">
+    <section id="weapons" hidden aria-label="武器编辑器">
+      <div class="weapon-layout">
+        <div>
+          <h3>武器库</h3>
+          <div id="armory"></div>
+          <h3>已绑定动作</h3>
+          <div id="bindings"></div>
+          <select id="bindAction" aria-label="添加动作"></select>
+        </div>
+        <div class="weapon-stage">
+          <div class="weapon-view"><canvas id="weaponBoard" width="128" height="128"></canvas></div>
+          <div class="weapon-row">
+            <button id="weaponPlay" class="orange">播放</button>
+            <button id="weaponPrev" aria-label="上一帧">◀</button>
+            <span id="weaponCount"></span>
+            <button id="weaponNext" aria-label="下一帧">▶</button>
+            <button id="weaponZoom" aria-pressed="false">放大</button>
+          </div>
+        </div>
+        <div id="weaponTools">
+          <h3>逐帧调整</h3>
+          <div class="weapon-row" id="weaponModes">
+            <button value="move">移动</button><button value="draw">画笔</button><button value="erase">橡皮</button>
+          </div>
+          <small>拖动武器，右键拖动旋转。涂过的素体显示在武器前。</small>
+          <div class="weapon-row">
+            <label>X <input type="number" id="weaponX" min="-32" max="95"></label>
+            <label>Y <input type="number" id="weaponY" min="-32" max="95"></label>
+          </div>
+          <label>角度 <input type="range" min="-180" max="180" id="weaponAngle"><span id="degrees"></span></label>
+          <label>笔刷 <select id="weaponBrush"><option>1</option><option selected>3</option><option>5</option><option>9</option></select> px</label>
+          <label><input type="checkbox" id="weaponOverlay"> 显示遮罩</label>
+          <div class="weapon-row">
+            <button id="clearMask">清空遮罩</button><button id="resetPose">重置本帧</button>
+            <button id="unbind">解除绑定</button><button id="saveWeapon" class="orange">导出 ZIP</button>
+          </div>
+          <small id="weaponStatus" role="status"></small>
+        </div>
+      </div>
+      <div id="weaponFrames" aria-label="合成与遮罩序列帧"></div>
+    </section>
     <div id="mountBar" hidden>
       <label for="mountSelect">骑乘对象</label>
       <select id="mountSelect">
@@ -122,6 +163,7 @@ try {
     <output id="counter"></output>
   </div>
 </dialog>
+<script src="/preview/weapons.js"></script>
 <script src="/preview/preview.js"></script>
 </body>
 </html>
