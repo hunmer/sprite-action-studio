@@ -1,6 +1,13 @@
 // Grip coordinates are in the original 64px body cell. Padding keeps long weapons in frame.
 function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
   const pad = 32, size = 128;
+  const backKey = "idle_left_back";
+  // Back carry uses the same grip pivot as combat, with the blade or head above the shoulder.
+  const backPoses = {
+    sword:[34,48,29], axe:[35,47,30], hammer:[35,47,31],
+    spear:[34,48,25], trident:[34,48,26], staff:[34,48,24],
+    bow:[41,41,7], saber:[35,47,28], dagger:[36,44,36],
+  };
   const items = [
     ["sword","星辉剑",6,26,"sword_slash"],
     ["axe","赤刃斧",7,23,"axe_sweep"],
@@ -49,9 +56,16 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
   }
   function preset(data, i) {
     const mask = [];
+    const onBack = action.key === backKey;
     for (let p=0; p<4096; p++) {
       const k = (4096*i+p)*4;
-      if (data[k]>210 && data[k]>data[k+1]+50 && data[k+2]>140 && data[k+3]>100) mask.push(p);
+      const hand = data[k]>210 && data[k]>data[k+1]+50 && data[k+2]>140 && data[k+3]>100;
+      if (onBack ? data[k+3]>0 : hand) mask.push(p);
+    }
+    if (onBack) {
+      const [x,y,angle] = backPoses[item[0]];
+      const offsetY = (mask[0] >> 6) - 25; // Neutral head row in idle_breath.
+      return {x,y:y+offsetY,angle,mask};
     }
     // Keep separated hands from averaging into a grip in the middle of the torso.
     const left = mask.reduce((x,p) => Math.min(x,p%64),64);
@@ -67,15 +81,18 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
     const initial = available(item[4]) || available("attack_left") || actions[0];
     // Keep the preferred binding pending if the extended library isn't installed yet.
     const tracks = db[item[0]] ??= { [item[4]]: null, [initial.key]: null, stand_front: null };
-    if (!Object.keys(tracks).some(available)) {
+    // Upgrade existing weapons once. An explicit unbind must survive a reload.
+    if (!Object.hasOwn(tracks,backKey)) tracks[backKey] = null;
+    const bound = key => Object.hasOwn(tracks,key) && tracks[key] !== false;
+    if (!actions.some(a => bound(a.key))) {
       tracks[initial.key] = null;
     }
-    action = available(key) || available(Object.keys(tracks).find(available));
+    action = (bound(key) && available(key)) || available(Object.keys(tracks).find(k => bound(k) && available(k)));
     const bindings = $("bindings"), add = $("bindAction");
     bindings.replaceChildren();
     add.replaceChildren(new Option("＋ 绑定动作",""));
     for (const a of actions) {
-      if (!Object.hasOwn(tracks,a.key)) {
+      if (!bound(a.key)) {
         add.add(new Option(a.label,a.key));
         continue;
       }
@@ -265,7 +282,8 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
   };
   $("unbind").onclick = () => {
     if (!confirm("解除「"+action.label+"」绑定并删除该动作的摆放和遮罩？")) return;
-    delete records()[action.key];
+    if (action.key === backKey) records()[backKey] = false;
+    else delete records()[action.key];
     persist();
     choose(item);
   };
@@ -274,7 +292,7 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
     img.src = url(weapon[0]);
     img.alt = "";
     btn.append(img,weapon[1]);
-    btn.onclick = () => choose(weapon);
+    btn.onclick = () => choose(weapon,action?.key === backKey ? backKey : undefined);
     $("armory").append(btn);
   }
 
@@ -303,10 +321,13 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
       setTimeout(() => URL.revokeObjectURL(link.href),10000);
     } catch { status.textContent = "导出失败，请检查动作图片是否可读取"; }
   };
+  let sourceActions;
   return {
     show(list) {
-      if (list === actions) return;
-      actions = list;
+      if (list === sourceActions) return;
+      sourceActions = list;
+      const idle = list?.find(a => a.key === "idle_left" || a.aliases.includes("idle_left"));
+      actions = idle ? [{...idle,key:backKey,label:"侧面待机 · 背负"},...list] : list;
       if (list) choose(item || items[0],action?.key);
       else { request++; track = drag = null; }
     },
