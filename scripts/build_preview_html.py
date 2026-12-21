@@ -3,6 +3,7 @@ import argparse
 import base64
 import json
 from pathlib import Path
+from urllib.parse import unquote
 
 from action_library import ROOT, catalog, library
 
@@ -22,6 +23,10 @@ if __name__ == "__main__":
         for row in sk["actions"]:
             root = library() if row["dataUrl"].startswith("/library/") else ROOT
             row["dataUrl"] = "data:image/png;base64," + base64.b64encode((root / row["strip"]).read_bytes()).decode()
+            for key in ("mountUrl", "foregroundUrl"):
+                if key in row:
+                    file = library() / unquote(row[key].removeprefix("/library/"))
+                    row[key] = "data:image/png;base64," + base64.b64encode(file.read_bytes()).decode()
     html = template.read_text(encoding="utf-8")
     css = stylesheet.read_text(encoding="utf-8")
     js = script.read_text(encoding="utf-8")

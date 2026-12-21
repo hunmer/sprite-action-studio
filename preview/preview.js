@@ -301,7 +301,7 @@ const mountUrls = {
   wyvern: "/resources/64px_3h/mounts/wyvern.png"
 };
 const rideKey = /^ride_(horse_walk|horse_run|wyvern_idle|wyvern_fly)_(s|se|e|ne|n|nw|w|sw)$/;
-const isRide = act => sk.id === "64px_3h" && rideKey.test(act.key);
+const isRide = act => sk.id === "64px_3h" && (rideKey.test(act.key) || !!act.mountUrl);
 let mounted = new Map(), mountRequest = 0;
 
 async function loadLayer(url) {
@@ -422,6 +422,23 @@ function repaintRides() {
   }
 }
 
+// Special loops have their own 16-frame mount and occlusion, in rider coordinates.
+async function pairedRide(act) {
+  const [source,mount,foreground] = await Promise.all(
+    [act.dataUrl,act.mountUrl,act.foregroundUrl].map(loadLayer));
+  const rider = document.createElement("canvas");
+  rider.width = act.frames * 64;
+  rider.height = 64;
+  const ctx = rider.getContext("2d");
+  ctx.drawImage(source,0,0);
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.drawImage(foreground,0,0);
+  const combined = rider.cloneNode();
+  combined.getContext("2d").drawImage(mount,0,0);
+  combined.getContext("2d").drawImage(rider,0,0);
+  return {combined,mount,rider,foreground};
+}
+
 mountSelect.onchange = async () => {
   const request = ++mountRequest;
   const mode = mountSelect.value;
@@ -434,7 +451,8 @@ mountSelect.onchange = async () => {
   if (!mode) return;
   try {
     const animals = Object.keys(mountUrls);
-    const rides = ACTIONS.filter(isRide);
+    const rides = ACTIONS.filter(act => rideKey.test(act.key));
+    const paired = ACTIONS.filter(act => act.mountUrl);
     const layers = new Map(await Promise.all(animals.map(async k => [k,await loadLayer(mountUrls[k])])));
     if (request !== mountRequest) return;
     const poses = new Map(await Promise.all(rides.map(async act => {
@@ -442,11 +460,14 @@ mountSelect.onchange = async () => {
       return [act.key,{img,points:riderAnchors(img)}];
     })));
     if (request !== mountRequest) return;
-    mounted = new Map(rides.map(act => [act.key,rideStrip(act,mode,layers,poses)]));
+    const fixed = await Promise.all(paired.map(async act => [act.key,await pairedRide(act)]));
+    if (request !== mountRequest) return;
+    mounted = new Map([...fixed,...rides.map(act => [act.key,rideStrip(act,mode,layers,poses)])]);
     maskType.value = previousMask;
     syncMaskOptions();
     $("mountStatus").textContent = mode === "auto" ? "按原坐骑与动作展示" :
       mode === "horse" ? "待机使用静止马姿，飞行对应奔跑" : "步行对应落地待机，奔跑对应飞行";
+    if (paired.length && mode !== "auto") $("mountStatus").textContent += "，专属循环保留原坐骑";
   } catch {
     if (request !== mountRequest) return;
     mountSelect.value = "";

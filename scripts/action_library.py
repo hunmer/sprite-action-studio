@@ -108,10 +108,14 @@ def catalog(source, skeleton=None):
             rel = f"resources/{pid}/strips/{strip}" if bundled else relative(pid, key, strip)
             count = int(info.get("frame_count") or len(info.get("frames", [])) or 1)
             rows.append(dict(key=key, label=info.get("label", key), category=strip.split("/")[0],
-                             strip=rel, frames=max(1,min(count, 512)), fps=int(info.get("fps",8)),
+                             strip=rel, frames=max(1,min(count, 512)), fps=float(info.get("fps",8)),
                              back=bool(info.get("back")), loop=bool(info.get("loop")),
                              dataUrl=("/" if bundled else prefix)+quote(rel),
                              aliases=[a for a,k in data["aliases"].items() if k == key]))
+            if info.get("mount_strip"):
+                for layer in ("mount", "foreground"):
+                    file = relative(pid, key, info[layer + "_strip"])
+                    rows[-1][layer + "Url"] = prefix + quote(file)
         result.append(dict(id=pid, label=data.get("label", pid), cellW=w, cellH=h,
                            renderStyle=data.get("render_style", "hd" if w>=128 else "pixel"),
                            sideFacing="right" if data.get("species_preset") else "left",
