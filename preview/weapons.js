@@ -42,19 +42,109 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
   let fxMode = false, fx;
   const fxInputs = $("fxTools").querySelectorAll("[data-fx]");
   const effects = db.effects ??= {};
+  const effectTracks = db.effectTracks ??= {};
+  let clips = [];
+  const fxBindings = db.fxBindings ??= {};
+  const bindFX = $("bindFX");
+  const fxNames = new Map(Array.from(bindFX.options).slice(1).map(o => [o.value,o.text]));
+  for (const [type,sheet] of weaponFX.sheets) fxNames.set(type,sheet.name);
+  const leiraBound = db.leiraBound ??= {};
   const fxKey = () => item[0]+"/"+action.key;
+  // Center the contact frame independently of the action's grip and offsets.
+  // For arrows, show the impact frame so the shaft and burst are visible.
+  async function paintFXPreview(preview,type) {
+    await weaponFX.prepare(type,loadLayer);
+    if (!preview.isConnected) return;
+    const [frame,x,y,scale] = {
+      "leira-arrow-shot":[6,-158,0,440],
+      "leira-bow-fire-arrow":[2,-109,0,330],
+      "leira-spear-sweep":[0,42,0,185],
+      "leira-thrust":[0,15,0,175],
+      slash:[0,18,22,210],
+    }[type] || [0,0,0,210];
+    const pose = {x,y,angle:90};
+    const blade = weaponFX.wideCut(item[0],type);
+    if (blade && type==="slash") pose.x = 51;
+    const sample = {...fx,type,frame:1,duration:10,x:0,y:0,scale:blade ? 150 : scale};
+    const g = preview.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    weaponFX.draw(g,sample,[pose],frame,[blade ? item[0] : "preview",0,0,1],size/2);
+  }
+  function syncBindings() {
+    const bound = (fxBindings[fxKey()] || []).filter(type=>fxNames.has(type));
+    fxBindings[fxKey()] = bound;
+    // Import the current preset or a selection saved before bindings existed.
+    if (fxNames.has(fx.type) && !bound.includes(fx.type)) bound.push(fx.type);
+    // Seed existing and new attack bindings once. Keep explicit removals on reload.
+    if (!leiraBound[fxKey()] && (action.key===item[4] || action.key==="attack_left")) {
+      for (const [type,sheet] of weaponFX.sheets) {
+        if (sheet.weapons.includes(item[0]) && !bound.includes(type)) bound.push(type);
+      }
+      leiraBound[fxKey()] = true;
+    }
+    const list = $("fxBindings");
+    list.replaceChildren();
+    if (!bound.length) list.textContent = "当前动作暂无特效，请选择攻击动作或点击「编辑特效」添加。";
+    for (const type of bound) {
+      const btn = document.createElement("button");
+      const preview = canvas(size,size);
+      btn.title = fxNames.get(type);
+      btn.append(preview,btn.title.replace("Leira · ",""));
+      paintFXPreview(preview,type).catch(()=>preview.replaceWith("加载失败"));
+      btn.classList.toggle("orange",type===fx.type);
+      btn.setAttribute("aria-pressed",type===fx.type);
+      btn.onclick = () => {
+        if (track && bound.includes(type)) selectFX(type);
+      };
+      list.append(btn);
+    }
+    bindFX.replaceChildren(new Option("＋ 绑定特效",""));
+    for (const [type,name] of fxNames) {
+      if (!bound.includes(type)) bindFX.add(new Option(name,type));
+    }
+    bindFX.disabled = bindFX.options.length===1;
+    $("disableFX").disabled = $("unbindFX").disabled = fx.type==="none";
+  }
+  async function selectFX(type,{remaining,reset}={}) {
+    const token = ++request;
+    try {
+      await weaponFX.prepare(type,loadLayer);
+    } catch {
+      if (token===request) status.textContent = "特效图集加载失败，请重新选择";
+      return;
+    }
+    if (token!==request) return;
+    if (remaining) fxBindings[fxKey()] = remaining;
+    if (reset) fx = reset;
+    fx.type = type;
+    if (!running || reset) index = fx.hit-1;
+    syncBindings();
+    updateFX();
+  }
+  bindFX.onchange = () => {
+    if (track && fxNames.has(bindFX.value)) selectFX(bindFX.value);
+  };
+  $("disableFX").onclick = () => {
+    if (track) selectFX("none");
+  };
+  $("unbindFX").onclick = () => {
+    if (!track) return;
+    const remaining = fxBindings[fxKey()].filter(type => type!==fx.type);
+    selectFX(remaining[0] || "none",{remaining});
+  };
   function syncFX() {
     for (const input of fxInputs) {
       const key = input.dataset.fx;
+      input.disabled = weaponFX.sheets.has(fx.type) && (key==="color" || key==="sparks");
       if (key==="hit" || key==="duration") input.max = track.length;
       input.value = fx[key];
       if (input.type==="range") input.nextElementSibling.textContent = fx[key]+(key==="scale" ? "%" : "");
     }
-    $("fxPNG").disabled = fx.type==="none";
+    $("fxPNG").disabled = fx.type==="none" && !clips.length;
   }
   function updateFX() {
     effects[fxKey()] = fx;
-    sounds.syncHit(fx.hit);
+    sounds.syncAttack(fx.hit,fx.type);
     sounds.position(index);
     syncFX();
     track.forEach((_,i) => thumbnail(i));
@@ -73,9 +163,8 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
   }
   $("fxReset").onclick = () => {
     if (!track) return;
-    fx = weaponFX.preset(item[0],action);
-    index = fx.hit-1;
-    updateFX();
+    const reset = weaponFX.preset(item[0],action);
+    selectFX(reset.type,{reset});
   };
   $("fxSolo").onchange = draw;
   const available = key => actions.find(a => a.key === key);
@@ -146,10 +235,39 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
     load();
   }
   function bindSounds() {
-    sounds.bind(sounds.track("64px_3h",action,item[0],fx.hit),i=>{
+    const t = sounds.track("64px_3h",action,item[0],fx.hit,fx.type);
+    t.effects = {clips,names:fxNames,choices:effectChoices,changed:refreshEffects};
+    sounds.bind(t,i=>{
       index=i;
       draw();
-    },index,(g,i)=>g.drawImage(timeline.children[i].firstChild,0,0,64,64));
+    },index,audioMode ? (g,i)=>g.drawImage(timeline.children[i].firstChild,0,0,64,64) : null);
+  }
+  function refreshEffects() {
+    track.forEach((_,i)=>thumbnail(i));
+    syncFX();
+    draw();
+    persist();
+  }
+  function effectChoices(frame,add) {
+    const choices = $("effectChoices");
+    choices.replaceChildren();
+    for (const [type,name] of fxNames) {
+      const btn = document.createElement("button");
+      const preview = canvas(size,size);
+      btn.append(preview,name);
+      btn.disabled = true;
+      choices.append(btn);
+      const {color,scale,duration,sparks,x,y} = fx;
+      const clip = {type,frame,color,scale,duration,sparks,x,y};
+      weaponFX.prepare(type,loadLayer).then(()=>{
+        if (!btn.isConnected || !$("cuePicker").open) return;
+        const g = preview.getContext("2d");
+        g.imageSmoothingEnabled = false;
+        weaponFX.draw(g,clip,track,frame-1,item,pad);
+        btn.disabled = false;
+        btn.onclick = () => add(clip);
+      }).catch(()=>btn.append(" · 加载失败"));
+    }
   }
   async function load() {
     const token = ++request;
@@ -162,7 +280,15 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
     $("fxPNG").disabled = true;
     status.textContent = "加载中…";
     try {
-      const loaded = await Promise.all([loadLayer(action.dataUrl),loadLayer(url(item[0]))]);
+      const config = effects[fxKey()] || weaponFX.preset(item[0],action);
+      if (config.type!=="none" && !fxNames.has(config.type)) {
+        config.type = weaponFX.preset(item[0],action).type;
+      }
+      const savedClips = effectTracks[fxKey()] ??= [];
+      const loaded = await Promise.all([
+        loadLayer(action.dataUrl),loadLayer(url(item[0])),weaponFX.prepare(config.type,loadLayer),
+        ...[...new Set(savedClips.map(c=>c.type))].map(type=>weaponFX.prepare(type,loadLayer))
+      ]);
       if (token !== request) return;
       [body,sprite] = loaded;
       // Stack cells vertically for contiguous per-frame pixel reads.
@@ -172,9 +298,11 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
       defaults = Array.from({length:action.frames},(_,i) => preset(data,i));
       const saved = records()[action.key];
       track = records()[action.key] = defaults.map((p,i) => saved?.[i] ?? structuredClone(p));
-      fx = effects[fxKey()] || weaponFX.preset(item[0],action);
+      fx = config;
+      clips = savedClips;
       fx.hit = Math.min(track.length,fx.hit);
       fx.duration = Math.min(track.length,fx.duration);
+      syncBindings();
       syncFX();
       track.forEach((p,i) => {
         const btn = document.createElement("button");
@@ -193,12 +321,16 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
   }
 
   const foreground = canvas(64,64);
+  function drawEffects(ctx,i) {
+    weaponFX.draw(ctx,fx,track,i,item,pad);
+    for (const clip of clips) weaponFX.draw(ctx,clip,track,i,item,pad);
+  }
   function render(target,i,layer="combined",overlay=false) {
     const ctx = target.getContext("2d"), p = track[i];
     ctx.clearRect(0,0,size,size);
     ctx.imageSmoothingEnabled = false;
     if (layer === "effect") {
-      weaponFX.draw(ctx,fx,track,i,item,pad);
+      drawEffects(ctx,i);
       return;
     }
     if (layer === "combined") ctx.drawImage(body,i*64,0,64,64,pad,pad,64,64);
@@ -223,7 +355,7 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
       fg.fillRect(0,0,64,64);
     }
     fg.globalCompositeOperation = "source-over";
-    if (layer==="combined") weaponFX.draw(ctx,fx,track,i,item,pad);
+    if (layer==="combined") drawEffects(ctx,i);
     ctx.drawImage(foreground,pad,pad);
   }
   function thumbnail(i) {
@@ -253,7 +385,7 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
     if (!track) return;
     setPlaying(false);
     change(track[index]);
-    if (index===fx.hit-1 && fx.type!=="none") track.forEach((_,i) => thumbnail(i));
+    if ((index===fx.hit-1 && fx.type!=="none") || clips.some(c=>c.frame===index+1)) track.forEach((_,i) => thumbnail(i));
     else thumbnail(index);
     draw();
     if (!drag) persist();
@@ -300,7 +432,7 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
   board.oncontextmenu = e => e.preventDefault();
   board.onpointerdown = e => {
     if (!track || drag) return;
-    if (!$("soundEditor").hidden) { setPlaying(!running); return; }
+    if (audioMode) { setPlaying(!running); return; }
     board.setPointerCapture(e.pointerId);
     drag = {...point(e),id:e.pointerId,rotate:e.button===2};
     stroke(e);
@@ -345,6 +477,9 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
   $("unbind").onclick = () => {
     if (!confirm("解除「"+action.label+"」绑定并删除该动作的摆放、遮罩和特效设置？")) return;
     delete effects[fxKey()];
+    delete effectTracks[fxKey()];
+    delete fxBindings[fxKey()];
+    delete leiraBound[fxKey()];
     if (action.key === backKey) records()[backKey] = false;
     else delete records()[action.key];
     persist();
@@ -386,11 +521,11 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
     if (!track) return;
     const name = item[0]+"-"+action.key;
     const soundTrack = sounds.snapshot();
-    const metadata = {weapon:item[0],pivot:item.slice(2,4),flipX:item[0]==="bow",action:action.key,fps:action.fps,size,pad,frames:track,effect:fx,sounds:soundTrack.clips};
+    const metadata = {weapon:item[0],pivot:item.slice(2,4),flipX:item[0]==="bow",action:action.key,fps:action.fps,size,pad,frames:track,effect:fx,effectClips:clips,sounds:soundTrack.clips};
     const files = [{path:"track.json",bytes:new TextEncoder().encode(JSON.stringify(metadata))}];
     try {
       const layers = ["combined","weapon","mask"];
-      if (fx.type!=="none") layers.push("effect");
+      if (fx.type!=="none" || clips.length) layers.push("effect");
       const strips = layers.map(layer => ({layer,strip:sheet(layer,track.length)}));
       await sounds.append(files,soundTrack);
       for (const {layer,strip} of strips) {
@@ -402,12 +537,12 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
   };
   let sourceActions, audioMode = false;
   return {
+    fxNames,
     show(list,showFX,showAudio) {
       if (fxMode !== showFX || audioMode !== showAudio) {
         fxMode = showFX;
         audioMode = showAudio;
         $("weaponTools").hidden = fxMode || audioMode;
-        $("soundDock").hidden = !audioMode;
         $("fxTools").hidden = !fxMode;
         $("weapons").classList.toggle("fx",fxMode);
         timeline.setAttribute("aria-label",fxMode ? "合成与特效序列帧" : "合成与遮罩序列帧");
@@ -415,7 +550,7 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds 
           if (fxMode && !running) sounds.position(fx.hit-1);
           track.forEach((_,i) => thumbnail(i));
           draw();
-          if (audioMode) bindSounds();
+          bindSounds();
         }
       }
       if (list === sourceActions) return;

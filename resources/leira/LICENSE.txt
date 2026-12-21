@@ -1,0 +1,57 @@
+Effect: Arrow shot (moves/arrow-shot)
+Effect: Dagger flurry (melee/dagger-flurry)
+Effect: Double slash (melee/double-slash)
+Effect: Spear sweep (melee/spear-sweep)
+Effect: Thrust (melee/thrust)
+Made with Leira PixelFX (https://leira.studio).
+
+This effect comes from the pixelfx library (pixelfx.io), MIT License.
+Copyright (c) 2026 Patch
+Copyright (c) 2026 Hugo Duprez (Sprite Fusion)
+
+MIT License
+
+Copyright (c) 2026 Patch
+Copyright (c) 2026 Hugo Duprez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Effect: Bow fire arrow (moves/bow-fire-arrow)
+Effect: Dawn Slash (pfx-weapons/ciecie-switu)
+Effect: Crescent (pfx-fire/polksiezyc-ognia)
+Effect: Triple Slash Combo (pfx-fire/seria-trzech-ciec-ognia)
+Effect: Sword overhead cleave (moves/sword-overhead-cleave)
+Effect: Sword thrust lunge (moves/sword-thrust-lunge)
+Made with Leira PixelFX (https://leira.studio).
+
+© 2026 Leira Studio
+
+Leira PixelFX - License for exported sprites and animations
+
+Sprites and animations made or exported with Leira PixelFX may be used free of charge for any purpose, including commercial projects and commercial games. You may modify them. Credit to Leira Studio is welcome but not required.
+
+This permission covers the images and animations you export. It does not grant rights to the Leira PixelFX program itself, its interface or its code.
+
+Third-party content keeps its own license. Effects from the pixelfx.io library and the 70 effects of the pack70 set (ids pack70-*, built on the pixelfx library) are under the MIT License, © 2026 Patch, © 2026 Hugo Duprez (Sprite Fusion); see LICENSE-pixelfx.txt and NOTICE. OpenGameArt sprite sheets are CC0 1.0 (public domain); see CREDITS-OpenGameArt.txt.
+
+The exported files are provided "as is", without warranty of any kind.
+
+© 2026 Leira Studio - leira.studio
+
+Po polsku: Sprajty i animacje wykonane lub wyeksportowane w Leira PixelFX można bezpłatnie wykorzystywać w dowolnym celu, także w projektach i grach komercyjnych, oraz modyfikować. Wzmianka o Leira Studio jest mile widziana, ale nieobowiązkowa. Licencja nie obejmuje samego programu Leira PixelFX, jego interfejsu ani kodu. Treści podmiotów trzecich zachowują własne licencje: efekty z biblioteki pixelfx.io oraz 70 efektów z paczki pack70 – MIT (© 2026 Patch, © 2026 Hugo Duprez / Sprite Fusion), sprite sheety z OpenGameArt – CC0 1.0. Pliki są dostarczane „tak jak są”, bez gwarancji.

@@ -2,7 +2,21 @@
 // Use the same sample offsets and mix for playback and download.
 function actionSounds({ $, setPlaying, getSpeed, isPlaying }) {
   const rate = 22050;
-  const names = {swing:"破空",steel:"交锋",hit:"拳击",slam:"重砸",bow:"弓弦",magic:"魔法",step:"脚步"};
+  const names = {
+    starlight:"星辉剑鸣",axechop:"战斧劈木",thundermaul:"雷锤碎岩",spearpierce:"枪尖穿刺",
+    tidalprong:"海戟水爆",crystalcast:"紫晶施法",longbow:"长弓离弦",frostblade:"冰刃碎裂",
+    knifecut:"匕首快切",firebolt:"烈焰箭",flurry:"短刃连击",halberd:"长枪横扫",
+    crescent:"月弧冰斩",manarise:"魔力凝聚",spellpulse:"奥术脉冲",
+    swing:"破空",steel:"交锋",hit:"拳击",slam:"重砸",bow:"弓弦",magic:"魔法",step:"脚步"
+  };
+  const weaponSounds = {
+    sword:"starlight",axe:"axechop",hammer:"thundermaul",spear:"spearpierce",trident:"tidalprong",
+    staff:"spellpulse",bow:"longbow",saber:"crescent",dagger:"knifecut"
+  };
+  const effectSounds = {
+    "leira-bow-fire-arrow":"firebolt","leira-dagger-flurry":"flurry",
+    "leira-spear-sweep":"halberd","leira-seria-trzech-ciec-ognia":"flurry"
+  };
   const samples = new Map();
   const status = $("soundStatus");
   let ctx, source, audition, startTime, base, speed, current, frame, revision = 0;
@@ -13,11 +27,19 @@ function actionSounds({ $, setPlaying, getSpeed, isPlaying }) {
     const add = (id,at,volume) => clips.push({id,frame:clamp(at,1,act.frames),volume});
     if (act.category==="attack") {
       const hit = t.hit ?? weaponFX.preset(weapon,act).hit;
-      const impact = {hammer:"slam",staff:"magic",bow:"bow",axe:"slam",spear:"steel",trident:"magic"};
-      const sound = impact[weapon] || ({hammer_slam:"slam",bow_shoot:"bow",staff_cast:"magic"})[act.key] ||
-        (weapon || /sword|axe|lance/.test(act.key) ? "steel" : "hit");
-      add("swing",hit-Math.round(.2*act.fps),54);
-      add(sound,hit,78);
+      const weaponSound = weaponSounds[weapon];
+      if (weaponSound) {
+        const sound = effectSounds[t.effect] || weaponSound;
+        if (sound==="spellpulse" && hit>1) {
+          add("manarise",hit-Math.round(.36*act.fps),44);
+        }
+        // Align the peak of the curved blade's sweep with the release frame.
+        add(sound,sound==="crescent" ? hit-Math.round(.2*act.fps) : hit,80);
+      } else {
+        const impact = {hammer_slam:"slam",bow_shoot:"bow",staff_cast:"magic"}[act.key];
+        add("swing",hit-Math.round(.2*act.fps),54);
+        add(impact || (/sword|axe|lance/.test(act.key) ? "steel" : "hit"),hit,78);
+      }
     } else if (/^(walk|run)_|^diag_\w+_(walk|run)$/.test(act.key)) {
       add("step",1,65);
       if (act.frames>1) add("step",1+Math.floor(act.frames/2),56);
@@ -31,8 +53,8 @@ function actionSounds({ $, setPlaying, getSpeed, isPlaying }) {
     } catch { /* Defaults remain usable without persistence. */ }
     return defaults(t);
   }
-  function track(skeleton,act,weapon,hit) {
-    const t = {skeleton,act,weapon,hit};
+  function track(skeleton,act,weapon,hit,effect) {
+    const t = {skeleton,act,weapon,hit,effect};
     t.clips = read(t);
     return t;
   }
@@ -137,6 +159,7 @@ function actionSounds({ $, setPlaying, getSpeed, isPlaying }) {
   function bind(t,draw,index=0,thumbnail) {
     stop();
     current = t;
+    $("addSound").disabled = $("addEffect").disabled = !t;
     if (!t) {
       $("soundLanes").replaceChildren();
       $("soundInfo").textContent = $("soundStatus").textContent = "";
@@ -184,32 +207,47 @@ function actionSounds({ $, setPlaying, getSpeed, isPlaying }) {
       ruler.append(b);
     }
     area.append(ruler);
-    t.clips.forEach((clip,i)=>{
+    function addRow(clip,i,effect) {
+      const list = effect ? t.effects.clips : t.clips;
+      const label = effect ? t.effects.names.get(clip.type).replace("Leira · ","") : names[clip.id];
+      function commit(refresh=false) {
+        if (!effect) return save(refresh);
+        t.effects.changed();
+        lanes();
+      }
       const row = document.createElement("div");
       row.className = "cue-row";
       row.innerHTML = '<div class="cue-tools"><strong></strong><input type="number" min="1" aria-label="起始帧"><input type="range" min="0" max="100" aria-label="音量"><button aria-label="移除音效">×</button></div><div class="cue-track"><button class="cue-bar"></button></div>';
       const [at,gain] = row.querySelectorAll("input");
       const [remove,bar] = row.querySelectorAll("button");
-      row.querySelector("strong").textContent = bar.textContent = names[clip.id];
+      row.querySelector("strong").textContent = bar.textContent = label;
+      if (effect) {
+        row.classList.add("effect");
+        gain.remove();
+        remove.setAttribute("aria-label","移除特效");
+        bar.style.width = clip.duration*100/count+"%";
+      } else {
+        gain.value = clip.volume;
+        gain.title = clip.volume+"%";
+        gain.oninput = () => {
+          clip.volume = +gain.value;
+          gain.title = clip.volume+"%";
+        };
+        gain.onchange = () => save(false);
+        load(clip.id).then(({pcm})=>{
+          bar.style.width = pcm.length/rate*t.act.fps*100/count+"%";
+        }).catch(e=>status.textContent=e.message);
+      }
       at.max = count;
-      gain.value = clip.volume;
-      gain.title = clip.volume+"%";
       function move(n) {
         at.value = clip.frame = clamp(n,1,count);
         bar.style.left = (clip.frame-1)*100/count+"%";
-        bar.title = names[clip.id]+" · 第 "+clip.frame+" 帧";
+        bar.style.maxWidth = (count-clip.frame+1)*100/count+"%";
+        bar.title = label+" · 第 "+clip.frame+" 帧";
       }
       move(clip.frame);
-      load(clip.id).then(({pcm})=>{
-        bar.style.width = pcm.length/rate*t.act.fps*100/count+"%";
-      }).catch(e=>status.textContent=e.message);
-      remove.onclick = () => { t.clips.splice(i,1); save(); };
-      gain.oninput = () => {
-        clip.volume = +gain.value;
-        gain.title = clip.volume+"%";
-      };
-      gain.onchange = () => save(false);
-      at.onchange = () => { move(Math.round(+at.value)); seek(clip.frame-1); save(false); };
+      remove.onclick = () => { list.splice(i,1); commit(true); };
+      at.onchange = () => { move(Math.round(+at.value)); seek(clip.frame-1); commit(); };
       bar.onpointerdown = e=>{
         const start = e.clientX, original = clip.frame;
         const width = bar.parentElement.getBoundingClientRect().width;
@@ -219,22 +257,47 @@ function actionSounds({ $, setPlaying, getSpeed, isPlaying }) {
           move(original+Math.round((e.clientX-start)*count/width));
           position(clip.frame-1);
         };
-        bar.onlostpointercapture = () => { bar.onpointermove = null; save(false); };
+        bar.onlostpointercapture = () => { bar.onpointermove = null; commit(); };
       };
       bar.onkeydown = e=>{
         if (!["ArrowLeft","ArrowRight"].includes(e.key)) return;
         e.preventDefault();
         move(clip.frame+(e.key==="ArrowLeft" ? -1 : 1));
         seek(clip.frame-1);
-        save(false);
+        commit();
       };
       area.append(row);
-    });
+    }
+    t.clips.forEach((clip,i)=>addRow(clip,i,false));
+    t.effects?.clips.forEach((clip,i)=>addRow(clip,i,true));
     $("soundClear").disabled = !t.clips.length;
   }
+  const picker = $("cuePicker");
+  function openPicker(effect) {
+    if (!current || (effect && !current.effects)) return;
+    setPlaying(false);
+    const at = frame+1;
+    $("cueTitle").textContent = (effect ? "添加特效" : "添加音效")+" · 第 "+at+" 帧";
+    $("soundBank").hidden = effect;
+    $("effectChoices").hidden = !effect;
+    picker.showModal();
+    if (effect) current.effects.choices(at,clip=>{
+      current.effects.clips.push(clip);
+      current.effects.changed();
+      lanes();
+      picker.close();
+    });
+  }
+  $("addSound").onclick = () => openPicker(false);
+  $("addEffect").onclick = () => openPicker(true);
+  $("closeCue").onclick = () => picker.close();
+  picker.onclose = () => {
+    $("effectChoices").replaceChildren();
+    stop();
+  };
   for (const [id,name] of Object.entries(names)) {
     const pair = document.createElement("div");
-    pair.innerHTML = '<button>▶ '+name+'</button><button aria-label="添加'+name+'">＋</button>';
+    pair.innerHTML = '<button>▶ '+name+'</button><button aria-label="添加'+name+'">添加</button>';
     pair.firstElementChild.onclick = async () => {
       unlock();
       setPlaying(false);
@@ -251,6 +314,7 @@ function actionSounds({ $, setPlaying, getSpeed, isPlaying }) {
       setPlaying(false);
       current.clips.push({id,frame:frame+1,volume:70});
       save();
+      picker.close();
     };
     $("soundClips").append(pair);
   }
@@ -260,10 +324,12 @@ function actionSounds({ $, setPlaying, getSpeed, isPlaying }) {
   document.addEventListener("visibilitychange",play);
   return {track,bind,play,tick,seek,unlock,append,position,
     snapshot:()=>current && {...current,clips:structuredClone(current.clips)},
-    syncHit(hit) {
-      if (!current || current.hit===hit) return;
+    syncAttack(hit,effect) {
+      if (!current || (current.hit===hit && current.effect===effect)) return;
+      current.effect = effect;
       current.hit = hit;
       current.clips = read(current);
+      if (!$("soundEditor").hidden) lanes();
       play();
     }
   };

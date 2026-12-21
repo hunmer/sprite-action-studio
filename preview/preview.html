@@ -40,9 +40,11 @@ try {
 </header>
 <div id="status" role="status"></div>
 <div id="loading" role="status">加载中…</div>
-<nav id="skelCtrl" aria-label="体型">
+<nav id="skelCtrl" aria-label="素体与特效">
   <button aria-label="上一组体型">◀</button>
-  <div id="skelButtons"></div>
+  <div id="skelButtons">
+    <button id="fxGallery" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffaf35" d="M10 3l2.5 7L20 13l-7.5 2.5L10 23l-2.5-7.5L0 13l7.5-3Z"/><path fill="#ff7145" d="M19 0l1.4 4L24 5.5 20.4 7 19 11l-1.4-4L14 5.5 17.6 4Z"/></svg>特效</button>
+  </div>
   <button aria-label="下一组体型">▶</button>
 </nav>
 <dialog id="sandboxPanel" aria-labelledby="sandboxTitle">
@@ -67,6 +69,11 @@ try {
       <div class="weapon-row"><button id="soundPlay" class="orange">暂停</button><span id="soundCount"></span></div>
     </section>
     <section id="weapons" hidden aria-label="武器编辑器">
+      <div id="fxSwitcher" class="weapon-row">
+        <strong>切换特效</strong>
+        <button id="editFX" aria-pressed="false">编辑特效</button>
+        <div id="fxBindings" class="weapon-row" role="group" aria-label="已绑定特效"></div>
+      </div>
       <div class="weapon-layout">
         <div>
           <h3>武器库</h3>
@@ -86,18 +93,17 @@ try {
           </div>
         </div>
         <div class="editor-tools">
-          <div id="soundDock" hidden></div>
           <div id="fxTools" hidden>
-            <h3>特效参数</h3>
-            <label>类型 <select id="fxType" data-fx="type">
-              <option value="none">无特效</option>
+            <h3>管理特效绑定</h3>
+            <select id="bindFX" aria-label="绑定特效">
+              <option value="">＋ 绑定特效</option>
               <option value="slash">弧光斩</option>
-              <option value="thrust">贯穿突刺</option>
-              <option value="slam">震地重击</option>
-              <option value="arrow">流光箭</option>
-              <option value="magic">星环魔法</option>
-              <option value="spark">冲击火花</option>
-            </select></label>
+            </select>
+            <div class="weapon-row">
+              <button id="disableFX">关闭特效</button>
+              <button id="unbindFX">解除绑定</button>
+            </div>
+            <h3>特效参数</h3>
             <label>主色 <input type="color" data-fx="color"></label>
             <label>释放帧 <input type="range" min="1" data-fx="hit"><span></span></label>
             <label>持续帧 <input type="range" min="1" data-fx="duration"><span></span></label>
@@ -138,18 +144,26 @@ try {
       </div>
       <div id="weaponFrames" aria-label="合成与遮罩序列帧"></div>
     </section>
-    <section id="soundEditor" hidden aria-label="音效时间线">
+    <dialog id="cuePicker" aria-labelledby="cueTitle">
+      <div class="heading">
+        <h2 id="cueTitle"></h2>
+        <button id="closeCue" aria-label="关闭选择">✕</button>
+      </div>
       <div id="soundBank">
-        <h3>音效库</h3>
+        <p>点击名称试听，点击「添加」插入当前帧。</p>
         <div id="soundClips"></div>
-        <small>试听素材，按 ＋ 插入当前帧。</small>
       </div>
+      <div id="effectChoices" hidden></div>
+    </dialog>
+    <section id="soundEditor" hidden aria-label="时间线">
       <div class="weapon-row">
-        <strong>音效时间线</strong><span id="soundInfo"></span>
+        <strong>时间线</strong><span id="soundInfo"></span>
+        <button id="addSound" aria-haspopup="dialog">添加音效</button>
+        <button id="addEffect" aria-haspopup="dialog">添加特效</button>
         <button id="soundReset">恢复配音</button>
-        <button id="soundClear">清空</button>
+        <button id="soundClear">清空音效</button>
       </div>
-      <small>点击刻度定位，拖动色块对齐帧。各行可重叠，末尾按动作长度淡出。</small>
+      <small>点击刻度定位，拖动色块对齐帧。各行可重叠，超出末帧的部分会截断。</small>
       <div id="soundScroll"><div id="soundLanes"></div></div>
       <small id="soundStatus" role="status"></small>
     </section>

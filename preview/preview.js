@@ -242,7 +242,16 @@ const sounds = actionSounds({ $,setPlaying,getSpeed:()=>speed,isPlaying:()=>play
 const weapons = weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds });
 function effectiveScale(n) { return n * 64 / CELL_W; }
 
-function selectSkeleton(item) {
+const gallery = $("fxGallery");
+let browsingFX = false;
+function selectSkeleton(item,showEffects=false) {
+  if (browsingFX!==showEffects) query.value = "";
+  browsingFX = showEffects;
+  query.placeholder = browsingFX ? "搜索特效" : "搜索动作";
+  query.setAttribute("aria-label",query.placeholder);
+  $("btnSandbox").disabled = browsingFX;
+  $("grid").setAttribute("aria-label",browsingFX ? "特效列表" : "动作列表");
+  document.body.classList.toggle("fx-gallery",browsingFX);
   picks.clear();
   mountRequest++;
   mountSelect.value = "";
@@ -257,31 +266,41 @@ function selectSkeleton(item) {
   RENDER_STYLE = sk.renderStyle;
   ACTIONS = [...sk.actions].sort((a,b) => priority(a)-priority(b));
   [...$("skelButtons").children].forEach((btn,i) => {
-    btn.classList.toggle("active", SKELETONS[i] === sk);
-    btn.setAttribute("aria-pressed", SKELETONS[i] === sk);
+    const active = browsingFX ? btn===gallery : SKELETONS[i-1]===sk;
+    btn.classList.toggle("active",active);
+    btn.setAttribute("aria-pressed",active);
   });
   activeCat = "全部";
   const cats = new Set(ACTIONS.map(category));
   cats.add("音效");
-  if (sk.id === "64px_3h") cats.add("武器").add("特效");
+  if (sk.id === "64px_3h") cats.add("武器");
   const tabs = $("catButtons");
   tabs.replaceChildren();
-  for (const c of ["全部","收藏",...new Set(["武器","特效","音效",...Object.keys(groups),...cats])]) {
-    if (c !== "全部" && c !== "收藏" && !cats.has(c)) continue;
+  const categories = browsingFX ? ["全部","Leira","可调色"] :
+    ["全部","收藏",...new Set(["武器","音效",...Object.keys(groups),...cats].filter(c=>cats.has(c)))];
+  for (const c of categories) {
     const btn = document.createElement("button");
-    const path = Object.hasOwn(icons,c) ? icons[c] : icons.全部;
+    const path = icons[c] || (browsingFX ? icons.特效 : icons.全部);
     btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="'+path+'"/></svg>';
     btn.append(c);
     btn.onclick = () => {
-      if (["音效","武器","特效"].includes(c)) sounds.unlock();
-      if (c==="音效" && ["武器","特效"].includes(activeCat)) $("soundSource").value="weapon";
+      if (["音效","武器"].includes(c)) sounds.unlock();
+      if (c==="音效" && activeCat==="武器") $("soundSource").value="weapon";
       activeCat = c; renderGrid();
     };
     tabs.append(btn);
   }
   renderGrid();
-  loadSandboxAssets();
+  if (!browsingFX) loadSandboxAssets();
 }
+
+gallery.onclick = () => selectSkeleton(sk,true);
+$("editFX").onclick = () => {
+  const edit = $("editFX").getAttribute("aria-pressed")!=="true";
+  $("editFX").setAttribute("aria-pressed",edit);
+  $("editFX").textContent = edit ? "返回武器调整" : "编辑特效";
+  renderGrid();
+};
 
 function buildSkeletonButtons() {
   const wrap = $("skelButtons");
@@ -490,6 +509,14 @@ mountSelect.onchange = async () => {
 
 function paint(canvas, st, frame, size) {
   if (!st.loaded) return;
+  if (st.effect) {
+    if (canvas.width!==128 || canvas.height!==128) canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0,0,128,128);
+    ctx.imageSmoothingEnabled = false;
+    weaponFX.draw(ctx,st.effect,st.track,frame,["preview",0,0,1],32);
+    return;
+  }
   const sc = effectiveScale(size);
   const w = Math.round(CELL_W*sc), h = Math.round(CELL_H*sc);
   if (canvas.width !== w || canvas.height !== h) {
@@ -849,6 +876,41 @@ $("soundExport").onclick = async () => {
   } catch (e) { $("soundStatus").textContent=e.message; }
 };
 
+function renderEffects(grid,needle) {
+  // Preview each effect on a stationary origin without a weapon or character.
+  const types = new Set([...weaponFX.sheets.keys(),...weapons.fxNames.keys()]);
+  for (const type of types) {
+    const label = weapons.fxNames.get(type);
+    const sheet = weaponFX.sheets.get(type);
+    const group = sheet ? "Leira" : "可调色";
+    if (activeCat!=="全部" && activeCat!==group) continue;
+    if (!(label+" "+type).toLowerCase().includes(needle)) continue;
+    const frames = sheet ? sheet.last-sheet.first+1 : 16;
+    const hit = sheet ? sheet.release-sheet.first+1 : 6;
+    const act = {key:type,label,frames,fps:sheet ? 30 : 18,category:"effect"};
+    const forwardType = ["leira-arrow-shot","leira-bow-fire-arrow"].includes(type);
+    const effect = {...weaponFX.preset("sword",act),type,duration:frames,hit,scale:forwardType ? 180 : 165};
+    const track = Array(frames).fill({x:forwardType ? -5 : 35,y:32,angle:90});
+    const card = document.createElement("button");
+    const canvas = document.createElement("canvas");
+    const title = document.createElement("span");
+    title.textContent = label;
+    card.append(canvas,title);
+    card.title = label+" · "+frames+" 帧 · "+act.fps+" fps";
+    card.disabled = true;
+    grid.append(card);
+    const st = {act,effect,track,canvas,card,loaded:false,curFrame:hit-1,lastTick:performance.now()};
+    stateList.push(st);
+    card.onclick = () => openAction(st);
+    weaponFX.prepare(type,loadLayer).then(()=>{
+      st.loaded = true;
+      card.disabled = false;
+      paint(canvas,st,st.curFrame,scale);
+    }).catch(()=>title.append(" · 加载失败"));
+  }
+  if (!stateList.length) grid.textContent = "没有匹配的特效";
+}
+
 function renderGrid() {
   for (const btn of $("catButtons").children) {
     btn.classList.toggle("active",btn.textContent === activeCat);
@@ -859,18 +921,18 @@ function renderGrid() {
   stateList.length = 0;
   const audioMode = activeCat==="音效";
   const bodyMode = audioMode && (sk.id!=="64px_3h" || $("soundSource").value==="body");
-  const editing = ["武器","特效"].includes(activeCat) || (audioMode && !bodyMode);
+  const editing = activeCat==="武器" || (audioMode && !bodyMode);
   bodyRequest++;
   if (!$("soundBody").hidden) sounds.bind(null);
-  $("soundMode").hidden = $("soundEditor").hidden = !audioMode;
+  $("soundMode").hidden = !audioMode;
+  $("soundEditor").hidden = !audioMode && !editing;
+  $("addEffect").hidden = !editing;
   $("soundSource").hidden = sk.id!=="64px_3h";
   soundAction.hidden = $("soundBody").hidden = $("soundExport").hidden = !bodyMode;
   $("weapons").classList.toggle("audio-mode",audioMode);
-  if (audioMode && editing) $("soundDock").append($("soundBank"));
-  else $("soundEditor").prepend($("soundBank"));
   $("weapons").hidden = !editing;
   query.disabled = editing || audioMode;
-  weapons.show(editing ? ACTIONS : null, activeCat === "特效",audioMode && editing);
+  weapons.show(editing ? ACTIONS : null, activeCat==="武器" && $("editFX").getAttribute("aria-pressed")==="true",audioMode && editing);
   if (bodyMode) {
     if (soundActions!==ACTIONS) {
       soundActions=ACTIONS;
@@ -884,6 +946,10 @@ function renderGrid() {
     return;
   }
   const needle = query.value.trim().toLowerCase();
+  if (browsingFX) {
+    $("mountBar").hidden = $("selection").hidden = true;
+    return renderEffects(grid,needle);
+  }
   for (const act of ACTIONS) {
     if (activeCat === "收藏") {
       if (!favorites.has(favoriteKey(act))) continue;
@@ -947,6 +1013,7 @@ function openAction(st) {
   selected?.card.classList.remove("active");
   selected = st;
   st.card.classList.add("active");
+  drawer.querySelector("h2").textContent = st.effect ? "特效放映室" : "动作放映室";
   $("actionTitle").textContent = st.act.label;
   const frames = $("frames");
   frames.replaceChildren();
@@ -976,7 +1043,7 @@ function openAction(st) {
     }
   }
   if (!drawer.open) drawer.showModal();
-  sounds.bind(sounds.track(sk.id,st.act),i=>setFrame(st,i));
+  sounds.bind(st.effect ? {act:st.act,clips:[]} : sounds.track(sk.id,st.act),i=>setFrame(st,i));
 }
 $("close").onclick = () => drawer.close();
 drawer.onclick = e => { if (e.target === drawer) drawer.close(); };
