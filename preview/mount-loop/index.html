@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>骑乘动作试片 · 01</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102529;color:#f4f1e6;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}main{width:min(1160px,94%);margin:3vh auto}header,.controls,.links{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:19px}h1{font-size:24px;letter-spacing:.08em;margin:0}small,p{color:#b1c4bf}header b{color:#e4bf79;font:600 13px monospace;letter-spacing:1px}section{display:grid;grid-template-columns:minmax(0,1fr) 241px;gap:20px}#stage{position:relative;overflow:hidden;aspect-ratio:16/9;background:#f2f0e8;border-radius:9px}video{position:absolute;width:100%;height:100%;object-fit:fill;left:0;top:0}#stage.zoom video{width:400%;height:200%;image-rendering:pixelated}#stage.zoom{aspect-ratio:8/9;width:min(100%,48vh);margin:auto}button,select,a{font:inherit;color:inherit;background:#1d383b;border:1px solid #385356;border-radius:7px;padding:8px 12px;cursor:pointer;text-decoration:none}button:hover,a:hover,select:hover{border-color:#f5d79c}button[aria-pressed=true],#play{background:#ebca89;border-color:#ebca89;color:#172c2e}aside{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}aside strong,aside button:first-child{grid-column:1/-1}aside strong{color:#d9c69d;margin-top:9px;font-size:14px}aside button{padding:11px 5px}aside p{grid-column:1/-1;margin:8px 0 0;font-size:13px}.controls{margin:12px 0}.controls input{flex:1;min-width:70px;accent-color:#ebca89}output{font:14px monospace}.links{font-size:13px;margin:15px 0}#play{min-width:66px}#pick{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr)}#pick div{cursor:zoom-in}#pick div:hover{box-shadow:inset 0 0 0 3px #bb7724}.zoom #pick{display:block;cursor:zoom-out}.zoom #pick div{display:none}
+@media(max-width:850px){section{display:block}aside{grid-template-columns:repeat(4,1fr)}aside p,aside strong,aside button:first-child{grid-column:1/-1}aside button{font-size:13px}h1{font-size:20px}.controls{gap:4px}.controls button,select{padding:7px}.controls input{order:4;flex-basis:100%}}
+</style>
+<main><header><h1>骑乘动作试片　<b>01</b></h1><small>HappyWan　·　480P　·　3 秒循环</small></header>
+<section><div><div id="stage"><video src="loop.mp4" poster="grid.png" playsinline autoplay muted loop></video><div id="pick"></div></div>
+<div class="controls"><button id="play">暂停</button><button id="prev" aria-label="上一帧">◀</button><button id="next" aria-label="下一帧">▶</button><input id="time" aria-label="时间" type="range" min="0" max="3" step=".001" value="0"><output>0.00 s</output><select aria-label="播放速度"><option value="1">1×</option><option value=".5">0.5×</option><option value=".25">0.25×</option></select></div></div>
+<aside><button id="all">全部八格</button><strong>上排　战马</strong><strong id="dragon">下排　飞龙</strong><p>按钮按目标动作命名。点击画面放大单格，再次点击返回。空格暂停，方向键逐帧查看。</p></aside></section>
+<div class="links"><a href="loop.mp4">三秒视频</a><a href="grid.png">首尾帧</a><a href="prompt.txt">逐格提示词</a></div>
+</main>
+<script>
+const $=s=>document.querySelector(s),v=$('video'),stage=$('#stage'),keys=[$('#all')];
+function show(i){
+ stage.classList.toggle('zoom',i>=0);
+ v.style.left=i<0?'0':-100*(i%4)+'%';v.style.top=i<0?'0':-100*Math.floor(i/4)+'%';
+ keys.forEach((b,k)=>b.setAttribute('aria-pressed',k===i+1));
+}
+['扬蹄','上马','下马','倒地','咆哮','骑龙','下龙','倒地'].forEach((name,i)=>{
+ const btn=document.createElement('button'),area=document.createElement('div');
+ btn.textContent=name;keys.push(btn);
+ $('aside').insertBefore(btn,i<4?$('#dragon'):$('aside p'));
+ $('#pick').append(area);area.onclick=btn.onclick=e=>{e.stopPropagation();show(i)};
+});
+$('#pick').onclick=$('#all').onclick=()=>show(-1);show(-1);
+const t=$('#time'),step=1/24;
+function seek(n){v.pause();v.currentTime=Math.max(0,Math.min(n,v.duration-.001))}
+$('#prev').onclick=()=>seek(v.currentTime-step);$('#next').onclick=()=>seek(v.currentTime+step);
+$('#play').onclick=()=>v.paused?v.play():v.pause();
+v.onloadedmetadata=()=>t.max=v.duration;
+t.oninput=()=>seek(+t.value);$('select').onchange=e=>v.playbackRate=+e.target.value;
+document.onkeydown=e=>{if(e.target.matches('select,input'))return;let id={Space:'#play',ArrowLeft:'#prev',ArrowRight:'#next'}[e.code];if(id){e.preventDefault();$(id).click()}};
+function update(){t.value=v.currentTime;$('output').textContent=v.currentTime.toFixed(2)+' s';$('#play').textContent=v.paused?'播放':'暂停';requestAnimationFrame(update)}
+update();
+</script></html>
