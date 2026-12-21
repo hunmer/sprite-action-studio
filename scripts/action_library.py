@@ -12,7 +12,7 @@ DEFAULT_REPOSITORY = "https://github.com/hunmer/sprite-action-library"
 
 def config():
     path = ROOT / "config.local.json"
-    return json.loads(path.read_text()) if path.exists() else {}
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def library():
@@ -30,7 +30,7 @@ def read_index(source="local"):
         with urlopen(prefix + "catalog.json", timeout=12) as response:
             return json.load(response), prefix
     path = library() / "catalog.json"
-    return (json.loads(path.read_text()) if path.exists() else {}), "/library/"
+    return (json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}), "/library/"
 
 
 def merge(data, pid, index=None):
@@ -39,7 +39,9 @@ def merge(data, pid, index=None):
         data.setdefault(field, {}).update(extra.get(field, {}))
     if "order" in extra:
         actions = data["actions"]
-        data["actions"] = {k: actions[k] for k in extra["order"] if k in actions} | actions
+        ordered = {k: actions[k] for k in extra["order"] if k in actions}
+        ordered.update(actions)
+        data["actions"] = ordered
     return data
 
 
@@ -63,14 +65,14 @@ def split(data, base):
 
 def write(path, data):
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(path)
 
 
 def save(path, data):
     path = Path(path)
     index, _ = read_index()
-    index[path.stem] = split(data, json.loads(path.read_text())["actions"])
+    index[path.stem] = split(data, json.loads(path.read_text(encoding="utf-8"))["actions"])
     write(library() / "catalog.json", index)
     write(path, data)
 
@@ -82,7 +84,7 @@ def relative(pid, key, strip):
 
 
 def destination(pid, key, strip, strips_dir):
-    if key in json.loads((PRESETS / f"{pid}.json").read_text())["actions"]:
+    if key in json.loads((PRESETS / f"{pid}.json").read_text(encoding="utf-8"))["actions"]:
         return Path(strips_dir) / strip
     return library() / relative(pid, key, strip)
 
@@ -94,7 +96,7 @@ def catalog(source, skeleton=None):
         pid = path.stem
         if skeleton and skeleton != pid:
             continue
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         if "actions" not in data or "grid" not in data:
             continue  # auxiliary catalogs (e.g. style_starters.json) are not skeletons
         base = set(data["actions"])

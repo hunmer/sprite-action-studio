@@ -34,7 +34,7 @@ class Handler(BaseHTTPRequestHandler):
         for prefix, root in (("/resources/", ROOT / "resources"), ("/library/", library())):
             if path.startswith(prefix) and path.endswith(".png"):
                 file = (root / path[len(prefix):]).resolve()
-                if file.is_relative_to(root.resolve()) and file.is_file():
+                if root.resolve() in file.parents and file.is_file():
                     return self.reply("image/png", file.read_bytes())
         self.send_error(404)
 
