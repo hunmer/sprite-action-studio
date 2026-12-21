@@ -68,7 +68,7 @@ soundToggle.onchange = () => {
 
 document.addEventListener("click", e => {
   const btn = e.target.closest("button,summary");
-  if (!btn || btn.disabled || btn.matches("#close,#closeCompare,#closeSandbox,#closeExport")) return;
+  if (!btn || btn.disabled || btn.closest("#soundBank,#soundEditor") || btn.matches("#close,#closeCompare,#closeSandbox,#closeExport")) return;
   if (btn.matches(".star,.pick")) sound(btn.getAttribute("aria-pressed") === "true" ? "remove" : "save");
   else if (btn.matches(".tile > :first-child,#compare,#btnSandbox")) sound("open");
   else if (btn.closest("#skelButtons,#catButtons,#related")) sound("switch");
@@ -218,6 +218,7 @@ const groups = {
 };
 const category = act => Object.keys(groups).find(k => groups[k].includes(act.category)) || act.category;
 const icons = {
+  音效:"M1 6h3l5-4v12l-5-4H1zM11 5h2v6h-2zM14 3h2v10h-2z",
   特效:"M7 0l2 6 6 2-6 2-2 6-2-6-5-2 5-2zM13 0l1 2 2 1-2 1-1 2-1-2-2-1 2-1z",
   武器:"M1 1h4l4 5-2 2-6-4zm14 0v4l-5 5 2 2-2 1-2-2-4 4-2-2 4-4-2-2 2-1 2 2zM12 11l3 2-2 2-2-3z",
   收藏:"M8 0l2.4 5 5.6.8-4 4 1 5.7-5-2.7-5 2.7 1-5.7-4-4L5.6 5z",
@@ -237,7 +238,8 @@ let playing = true, scale = 2, speed = 1, showBaseline = false, activeCat = "全
 let selected = null;
 
 function currentSkeleton() { return sk; }
-const weapons = weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying });
+const sounds = actionSounds({ $,setPlaying,getSpeed:()=>speed,isPlaying:()=>playing });
+const weapons = weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds });
 function effectiveScale(n) { return n * 64 / CELL_W; }
 
 function selectSkeleton(item) {
@@ -260,16 +262,21 @@ function selectSkeleton(item) {
   });
   activeCat = "全部";
   const cats = new Set(ACTIONS.map(category));
+  cats.add("音效");
   if (sk.id === "64px_3h") cats.add("武器").add("特效");
   const tabs = $("catButtons");
   tabs.replaceChildren();
-  for (const c of ["全部","收藏",...new Set(["武器","特效",...Object.keys(groups),...cats])]) {
+  for (const c of ["全部","收藏",...new Set(["武器","特效","音效",...Object.keys(groups),...cats])]) {
     if (c !== "全部" && c !== "收藏" && !cats.has(c)) continue;
     const btn = document.createElement("button");
     const path = Object.hasOwn(icons,c) ? icons[c] : icons.全部;
     btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="'+path+'"/></svg>';
     btn.append(c);
-    btn.onclick = () => { activeCat = c; renderGrid(); };
+    btn.onclick = () => {
+      if (["音效","武器","特效"].includes(c)) sounds.unlock();
+      if (c==="音效" && ["武器","特效"].includes(activeCat)) $("soundSource").value="weapon";
+      activeCat = c; renderGrid();
+    };
     tabs.append(btn);
   }
   renderGrid();
@@ -582,7 +589,7 @@ function encodeGIF(ctx, act, width, height) {
   return encoder.bytes();
 }
 
-async function exportActions(format, items, width, height, id, composites, masks) {
+async function exportActions(format, items, width, height, id, composites, masks, skeleton=sk.id) {
   const files = [];
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d",{willReadFrequently:format === "gif"});
@@ -596,6 +603,7 @@ async function exportActions(format, items, width, height, id, composites, masks
   }
   for (const [row,act] of items.entries()) {
     $("exportStatus").textContent = "正在导出 " + (row+1) + " / " + items.length;
+    await sounds.append(files,sounds.track(skeleton,act),"audio/"+act.key+"/");
     const mask = masks?.get(act.key);
     if (mask) {
       if (maskSheet) maskSheet.getContext("2d").drawImage(mask,0,row*height);
@@ -623,7 +631,7 @@ async function exportActions(format, items, width, height, id, composites, masks
         canvas.height = height;
         ctx.drawImage(img,0,0);
         const bytes = encodeGIF(ctx,act,width,height);
-        if (!masks && items.length === 1) return [id+"-"+act.key+".gif",new Blob([bytes],{type:"image/gif"})];
+        if (!files.length && !masks && items.length === 1) return [id+"-"+act.key+".gif",new Blob([bytes],{type:"image/gif"})];
         files.push({path:act.key+".gif",bytes});
       } else {
         canvas.width = width;
@@ -646,9 +654,9 @@ async function exportActions(format, items, width, height, id, composites, masks
     }
   }
   if (format === "sheet") {
-    if (!maskSheet) return [id+"-sheet.png",await canvasPNG(canvas)];
+    if (!maskSheet && !files.length) return [id+"-sheet.png",await canvasPNG(canvas)];
     await addPNG(id+"-sheet.png",canvas);
-    await addPNG(id+"-sheet_mask.png",maskSheet);
+    if (maskSheet) await addPNG(id+"-sheet_mask.png",maskSheet);
   }
   return [id+"-"+format+".zip",zipArchive(files)];
 }
@@ -808,6 +816,39 @@ $("closeCompare").onclick = () => comparison.close();
 comparison.onclick = e => { if (e.target === comparison) comparison.close(); };
 comparison.onclose = () => { lastTime = 0; tracks = []; };
 
+let bodyRequest = 0, soundActions;
+const soundAction = $("soundAction");
+async function loadSoundBody() {
+  const token = ++bodyRequest;
+  sounds.bind(null);
+  $("soundExport").disabled = true;
+  const act = ACTIONS.find(a=>a.key===soundAction.value);
+  try {
+    const img = await loadLayer(act.dataUrl);
+    if (token!==bodyRequest) return;
+    const st = {act,img,loaded:true};
+    sounds.bind(sounds.track(sk.id,act),i=>{
+      paint($("soundCanvas"),st,i,4);
+      $("soundCount").textContent = (i+1)+" / "+act.frames;
+    },0,(g,i)=>g.drawImage(img,i*CELL_W,0,CELL_W,CELL_H,0,0,64,64));
+    $("soundExport").disabled = false;
+  } catch { if (token===bodyRequest) $("soundStatus").textContent = "动作加载失败"; }
+}
+soundAction.onchange = loadSoundBody;
+$("soundSource").onchange = renderGrid;
+$("soundPlay").onclick = () => setPlaying(!playing);
+$("soundExport").onclick = async () => {
+  const act = ACTIONS.find(a=>a.key===soundAction.value);
+  try {
+    const [name,blob] = await exportActions("actions",[act],CELL_W,CELL_H,sk.id+"-"+act.key);
+    const a = document.createElement("a");
+    a.download=name;
+    a.href=URL.createObjectURL(blob);
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  } catch (e) { $("soundStatus").textContent=e.message; }
+};
+
 function renderGrid() {
   for (const btn of $("catButtons").children) {
     btn.classList.toggle("active",btn.textContent === activeCat);
@@ -816,11 +857,29 @@ function renderGrid() {
   const grid = $("grid");
   grid.replaceChildren();
   stateList.length = 0;
-  const editing = ["武器","特效"].includes(activeCat) && sk.id === "64px_3h";
+  const audioMode = activeCat==="音效";
+  const bodyMode = audioMode && (sk.id!=="64px_3h" || $("soundSource").value==="body");
+  const editing = ["武器","特效"].includes(activeCat) || (audioMode && !bodyMode);
+  bodyRequest++;
+  if (!$("soundBody").hidden) sounds.bind(null);
+  $("soundMode").hidden = $("soundEditor").hidden = !audioMode;
+  $("soundSource").hidden = sk.id!=="64px_3h";
+  soundAction.hidden = $("soundBody").hidden = $("soundExport").hidden = !bodyMode;
+  $("weapons").classList.toggle("audio-mode",audioMode);
+  if (audioMode && editing) $("soundDock").append($("soundBank"));
+  else $("soundEditor").prepend($("soundBank"));
   $("weapons").hidden = !editing;
-  query.disabled = editing;
-  weapons.show(editing ? ACTIONS : null, activeCat === "特效");
-  if (editing) {
+  query.disabled = editing || audioMode;
+  weapons.show(editing ? ACTIONS : null, activeCat === "特效",audioMode && editing);
+  if (bodyMode) {
+    if (soundActions!==ACTIONS) {
+      soundActions=ACTIONS;
+      soundAction.replaceChildren(...ACTIONS.map(a=>new Option(a.label,a.key)));
+      soundAction.value=(ACTIONS.find(a=>a.key==="attack_left") || ACTIONS[0]).key;
+    }
+    loadSoundBody();
+  }
+  if (editing || audioMode) {
     $("mountBar").hidden = $("selection").hidden = true;
     return;
   }
@@ -884,6 +943,7 @@ function setFrame(st, idx) {
 }
 
 function openAction(st) {
+  sounds.unlock();
   selected?.card.classList.remove("active");
   selected = st;
   st.card.classList.add("active");
@@ -896,7 +956,7 @@ function openAction(st) {
     const canvas = document.createElement("canvas");
     paint(canvas,st,i,1);
     btn.append(canvas);
-    btn.onclick = () => { setPlaying(false); setFrame(st,i); };
+    btn.onclick = () => sounds.seek(i);
     frames.append(btn);
   }
   const list = stateList.filter(x => x.loaded);
@@ -916,16 +976,19 @@ function openAction(st) {
     }
   }
   if (!drawer.open) drawer.showModal();
-  setFrame(st,st.curFrame);
+  sounds.bind(sounds.track(sk.id,st.act),i=>setFrame(st,i));
 }
 $("close").onclick = () => drawer.close();
 drawer.onclick = e => { if (e.target === drawer) drawer.close(); };
 drawer.onclose = () => {
+  sounds.bind(null);
   selected?.card.classList.remove("active");
   selected = null;
 };
 function setPlaying(value) {
   playing = value;
+  sounds.play();
+  $("soundPlay").textContent = value ? "暂停" : "播放";
   weapons.playing(value);
   for (const btn of [$("btnPlay"),$("playDetail")]) {
     btn.textContent = playing ? "Ⅱ" : "▶";
@@ -936,6 +999,7 @@ $("btnPlay").onclick = $("playDetail").onclick = () => setPlaying(!playing);
 setPlaying(true);
 $("selSpeed").onchange = e => {
   speed = parseFloat(e.target.value);
+  sounds.play();
   $("rate").textContent = e.target.value;
 };
 $("rate").onclick = () => {
@@ -1150,14 +1214,14 @@ sandboxPanel.onclose = () => {
 };
 
 function loop(now) {
-  if (playing && !$("weapons").hidden) weapons.tick(now, speed);
+  sounds.tick();
   if (comparison.open && lastTime) {
     showProgress((progress + Math.max(0,now-lastTime)*speed/duration) % 1);
     lastTime = now;
   }
   if (playing && !comparison.open) {
     for (const st of stateList) {
-      if (!st.loaded || st.act.frames <= 1) continue;
+      if (st===selected || !st.loaded || st.act.frames <= 1) continue;
       const interval = 1000 / Math.max(0.5, st.act.fps * speed);
       if (now - st.lastTick >= interval) {
         st.lastTick = now;

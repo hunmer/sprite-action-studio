@@ -56,6 +56,16 @@ try {
 <main>
   <nav id="catButtons" aria-label="动作分类"></nav>
   <div class="action-list">
+    <div id="soundMode" class="weapon-row" hidden>
+      <select id="soundSource" aria-label="配音对象"><option value="weapon">武器动作</option><option value="body">素体动作</option></select>
+      <select id="soundAction" aria-label="选择动作"></select>
+      <label><input id="soundMute" type="checkbox"> 静音预览</label>
+      <button id="soundExport">导出动作与音效 ZIP</button>
+    </div>
+    <section id="soundBody" hidden>
+      <canvas id="soundCanvas"></canvas>
+      <div class="weapon-row"><button id="soundPlay" class="orange">暂停</button><span id="soundCount"></span></div>
+    </section>
     <section id="weapons" hidden aria-label="武器编辑器">
       <div class="weapon-layout">
         <div>
@@ -76,6 +86,7 @@ try {
           </div>
         </div>
         <div class="editor-tools">
+          <div id="soundDock" hidden></div>
           <div id="fxTools" hidden>
             <h3>特效参数</h3>
             <label>类型 <select id="fxType" data-fx="type">
@@ -126,6 +137,21 @@ try {
         </div>
       </div>
       <div id="weaponFrames" aria-label="合成与遮罩序列帧"></div>
+    </section>
+    <section id="soundEditor" hidden aria-label="音效时间线">
+      <div id="soundBank">
+        <h3>音效库</h3>
+        <div id="soundClips"></div>
+        <small>试听素材，按 ＋ 插入当前帧。</small>
+      </div>
+      <div class="weapon-row">
+        <strong>音效时间线</strong><span id="soundInfo"></span>
+        <button id="soundReset">恢复配音</button>
+        <button id="soundClear">清空</button>
+      </div>
+      <small>点击刻度定位，拖动色块对齐帧。各行可重叠，末尾按动作长度淡出。</small>
+      <div id="soundScroll"><div id="soundLanes"></div></div>
+      <small id="soundStatus" role="status"></small>
     </section>
     <div id="mountBar" hidden>
       <label for="mountSelect">骑乘对象</label>
@@ -194,6 +220,7 @@ try {
   </div>
 </dialog>
 <script src="/preview/effects.js"></script>
+<script src="/preview/sounds.js"></script>
 <script src="/preview/weapons.js"></script>
 <script src="/preview/preview.js"></script>
 </body>

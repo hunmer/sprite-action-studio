@@ -1,5 +1,5 @@
 // Grip coordinates are in the original 64px body cell. Padding keeps long weapons in frame.
-function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
+function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying, sounds }) {
   const pad = 32, size = 128;
   const backKey = "idle_left_back";
   // Back carry uses the same grip pivot as combat, with the blade or head above the shoulder.
@@ -37,7 +37,7 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
   let db = {}, writable = true;
   try { db = JSON.parse(localStorage.getItem(storage) || "{}"); }
   catch { writable = false; }
-  let actions, item, action, body, sprite, track, defaults, index, drag, last, running, request = 0;
+  let actions, item, action, body, sprite, track, defaults, index, drag, running, request = 0;
   let mode = "move";
   let fxMode = false, fx;
   const fxInputs = $("fxTools").querySelectorAll("[data-fx]");
@@ -54,6 +54,8 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
   }
   function updateFX() {
     effects[fxKey()] = fx;
+    sounds.syncHit(fx.hit);
+    sounds.position(index);
     syncFX();
     track.forEach((_,i) => thumbnail(i));
     draw();
@@ -143,8 +145,15 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
     for (const [i,b] of Array.from($("armory").children).entries()) b.setAttribute("aria-pressed",items[i] === item);
     load();
   }
+  function bindSounds() {
+    sounds.bind(sounds.track("64px_3h",action,item[0],fx.hit),i=>{
+      index=i;
+      draw();
+    },index,(g,i)=>g.drawImage(timeline.children[i].firstChild,0,0,64,64));
+  }
   async function load() {
     const token = ++request;
+    sounds.bind(null);
     drag = track = null;
     board.getContext("2d").clearRect(0,0,size,size);
     timeline.replaceChildren();
@@ -175,8 +184,7 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
         thumbnail(i);
       });
       index = fxMode ? fx.hit-1 : 0;
-      last = performance.now();
-      draw();
+      bindSounds();
       $("saveWeapon").disabled = false;
       persist();
     } catch {
@@ -239,9 +247,7 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
   }
   function seek(i) {
     if (!track) return;
-    setPlaying(false);
-    index = (i+track.length)%track.length;
-    draw();
+    sounds.seek((i+track.length)%track.length);
   }
   function edit(change) {
     if (!track) return;
@@ -294,6 +300,7 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
   board.oncontextmenu = e => e.preventDefault();
   board.onpointerdown = e => {
     if (!track || drag) return;
+    if (!$("soundEditor").hidden) { setPlaying(!running); return; }
     board.setPointerCapture(e.pointerId);
     drag = {...point(e),id:e.pointerId,rotate:e.button===2};
     stroke(e);
@@ -378,32 +385,37 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
   $("saveWeapon").onclick = async () => {
     if (!track) return;
     const name = item[0]+"-"+action.key;
-    const metadata = {weapon:item[0],pivot:item.slice(2,4),flipX:item[0]==="bow",action:action.key,fps:action.fps,size,pad,frames:track,effect:fx};
+    const soundTrack = sounds.snapshot();
+    const metadata = {weapon:item[0],pivot:item.slice(2,4),flipX:item[0]==="bow",action:action.key,fps:action.fps,size,pad,frames:track,effect:fx,sounds:soundTrack.clips};
     const files = [{path:"track.json",bytes:new TextEncoder().encode(JSON.stringify(metadata))}];
     try {
       const layers = ["combined","weapon","mask"];
       if (fx.type!=="none") layers.push("effect");
       const strips = layers.map(layer => ({layer,strip:sheet(layer,track.length)}));
+      await sounds.append(files,soundTrack);
       for (const {layer,strip} of strips) {
         const blob = await canvasPNG(strip);
         files.push({path:layer+".png",bytes:new Uint8Array(await blob.arrayBuffer())});
       }
       download(zipArchive(files),name+".zip");
-    } catch { status.textContent = "导出失败，请检查动作图片是否可读取"; }
+    } catch (e) { status.textContent = "导出失败 · "+e.message; }
   };
-  let sourceActions;
+  let sourceActions, audioMode = false;
   return {
-    show(list,showFX) {
-      if (fxMode !== showFX) {
+    show(list,showFX,showAudio) {
+      if (fxMode !== showFX || audioMode !== showAudio) {
         fxMode = showFX;
-        $("weaponTools").hidden = fxMode;
+        audioMode = showAudio;
+        $("weaponTools").hidden = fxMode || audioMode;
+        $("soundDock").hidden = !audioMode;
         $("fxTools").hidden = !fxMode;
         $("weapons").classList.toggle("fx",fxMode);
         timeline.setAttribute("aria-label",fxMode ? "合成与特效序列帧" : "合成与遮罩序列帧");
         if (track && list===sourceActions) {
-          if (fxMode && !running) index = fx.hit-1;
+          if (fxMode && !running) sounds.position(fx.hit-1);
           track.forEach((_,i) => thumbnail(i));
           draw();
+          if (audioMode) bindSounds();
         }
       }
       if (list === sourceActions) return;
@@ -411,17 +423,11 @@ function weaponEditor({ $, loadLayer, canvasPNG, zipArchive, setPlaying }) {
       const idle = list?.find(a => a.key === "idle_left" || a.aliases.includes("idle_left"));
       actions = idle ? [{...idle,key:backKey,label:"侧面待机 · 背负"},...list] : list;
       if (list) choose(item || items[0],action?.key);
-      else { request++; track = drag = null; }
+      else { request++; track = drag = null; sounds.bind(null); }
     },
     playing(value) {
       running = value;
       $("weaponPlay").textContent = value ? "暂停" : "播放";
-    },
-    tick(now,speed) {
-      if (!track || now-last < 1000/((action.fps || 8)*speed)) return;
-      last = now;
-      index = (index+1)%track.length;
-      draw();
     }
   };
 }

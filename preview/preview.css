@@ -223,3 +223,51 @@ body[data-bg=light] #weaponBoard {background:#fff9e9}
 #weapons.fx .weapon-stage {background:#192945; color:#e0edff}
 #weapons.fx .weapon-row button:not(.orange) {color:var(--ink)}
 #weapons.fx .weapon-view {background:repeating-conic-gradient(#ffffff08 0 25%,transparent 0 50%) 0/6.25% 6.25%}
+
+/* 音效时间线 */
+#soundMode[hidden] {display:none}
+#soundMode {margin:0 0 14px; font-size:15px; gap:12px}
+#soundMode select {max-width:100%}
+#soundExport {margin-left:auto}
+#soundBody {border:var(--line); background:var(--chosen); border-radius:16px; padding:10px}
+#soundBody .weapon-row {justify-content:center}
+#soundEditor {font-size:15px; margin-top:16px; border:var(--line); padding:14px; border-radius:16px}
+#soundEditor small,#soundDock small {display:block; margin:8px 0; color:var(--muted)}
+#soundEditor button,#soundClips button {border-width:2px; min-height:32px; padding:4px 8px; border-radius:9px; box-shadow:none; font-size:14px}
+#soundBank h3 {margin:0 0 8px}
+#soundEditor #soundBank {margin-bottom:14px}
+#soundClips {display:flex; flex-wrap:wrap; gap:8px}
+#soundClips>div {display:flex}
+#soundDock #soundClips>div {width:100%}
+#soundClips button:first-child {flex:1; text-align:left; border-radius:9px 0 0 9px; background:var(--paper)}
+#soundClips button+button {border-radius:0 9px 9px 0; border-left:0; min-width:36px}
+#soundReset {margin-left:auto}
+#soundScroll {overflow:auto; padding-bottom:6px}
+#soundLanes {--tools:210px; --unit:calc((100% - var(--tools)) / var(--frames)); position:relative; min-width:calc(var(--tools) + var(--frames)*32px)}
+#soundLanes::after {content:""; position:absolute; top:0; bottom:0; left:calc(var(--tools) + var(--unit)*var(--frame)); width:var(--unit); pointer-events:none; background:#ff80482b; border-left:2px solid var(--orange)}
+.cue-ruler {display:grid; grid-template-columns:repeat(var(--frames),1fr); margin-left:var(--tools)}
+#soundEditor .cue-ruler button {border:none; border-radius:0; padding:0; font-size:13px; background:var(--chosen)}
+.cue-row {display:grid; grid-template-columns:var(--tools) 1fr; align-items:center; height:44px; border-bottom:1px solid var(--edge)}
+.cue-tools {display:flex; gap:6px; align-items:center; position:sticky; left:0; z-index:1; background:var(--paper); height:100%}
+.cue-tools input[type=number] {width:48px; border:1px solid var(--edge); background:var(--chosen); border-radius:6px; padding:3px}
+.cue-tools input[type=range] {width:62px; accent-color:var(--orange)}
+.cue-track {position:relative; height:100%; overflow:hidden; background:linear-gradient(to right,var(--edge) 1px,transparent 1px) 0 0/calc(100% / var(--frames)) 100%}
+#soundEditor .cue-bar {position:absolute; top:5px; min-width:12px; overflow:hidden; white-space:nowrap; padding:1px; background:#2475ab; color:white; border:none; touch-action:none; cursor:grab}
+#soundEditor .cue-row:nth-child(odd) .cue-bar {background:#087969}
+#weapons.audio-mode #weaponFrames {display:none}
+#weapons.audio-mode #weaponBoard {cursor:pointer!important}
+#weapons.audio-mode .weapon-view {width:min(100%,340px)}
+#weapons.audio-mode #armory img {height:32px}
+#weapons.audio-mode #armory {margin-bottom:8px}
+#weapons.audio-mode #bindings {max-height:94px}
+#weapons.audio-mode #bindings button {min-height:25px; padding:2px 6px}
+#soundLanes canvas {width:min(100%,64px)}
+@media(max-width:1100px) {
+ #soundDock #soundClips>div {width:auto}
+}
+@media(max-width:650px) {
+ #soundLanes {--tools:154px}
+ .cue-tools {gap:3px; font-size:13px}
+ .cue-tools input[type=number] {width:36px}
+ .cue-tools input[type=range] {width:38px}
+}
